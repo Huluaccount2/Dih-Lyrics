@@ -74,3 +74,7 @@ Everything runs locally and is configured through a browser panel at `http://loc
 | Automatic setup | Windows launcher can install a local Node.js runtime and required dependencies |
 | Windows and macOS builds | Separate platform-friendly launchers and packaged files |
 | Release updater | Checks GitHub releases and installs newer dihlyrics versions |
+
+## Equicord Performance Integration
+
+The [custom Equicord userplugin and preservation helper](integrations/equicord/README.md) reduce repeated lyric-status layout work while retaining the existing Dihlyrics controls. This source integration is separate from the Dihlyrics application and contains no personal settings or client backups. See its README for installation, tested version, and update limitations.

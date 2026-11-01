@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "baseCommit": "a9dbe234936977090057204eac6cc2cf7cdbe42c",
+  "developmentBuild": true,
+  "plugin": "src/userplugins/accountPanelServerProfile",
+  "files": {
+    "README.md": "f67529e5775175002bdfd292dd6b21d8337d957545111835de060a99620bbc13",
+    "index.tsx": "04f102db1f3f5c6567b947734d28593a64426cd4ec849d2fcceac0e6b4b9de25",
+    "leaderboardStatuses.css": "3fdde467749ae9ca29a679af8df5522a67a5ba9d4df6ecd33d6339ed198f4f61",
+    "leaderboardStatuses.tsx": "2cfe28e211217611b4eb3ccb73bb70d5cbeee3a283d0aef54efc2cfbc1421589",
+    "moddish-Regular.ttf": "7d719b4be496528346b6cb5eb735add8856a445ee54689ab617d8d3670b994a9",
+    "native.ts": "e998ed994c758becb76cb0d1ed60e53c920e899a1ae5666e734d6660d40f2d9b",
+    "settings.ts": "ef885b4edcaa0d551b88948abf176c02547bf2ed3b9963c601d84bbb1dccd2b0"
+  }
+}

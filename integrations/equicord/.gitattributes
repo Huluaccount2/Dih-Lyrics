@@ -1,0 +1,2 @@
+# The preservation manifest hashes exact plugin bytes on every platform.
+plugin/** -text

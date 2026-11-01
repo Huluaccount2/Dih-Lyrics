@@ -1,0 +1,112 @@
+/* Isolated member-list status expansion for AccountPanelServerProfile. */
+
+.vc-dihlyrics-moddish-client {
+    font-family: "DihLyrics Moddish", var(--font-primary) !important;
+}
+
+/* The portal host is a direct child of the real member row. */
+.vc-apsp-status-row {
+    height: auto !important;
+    min-height: 44px !important;
+    overflow: visible !important;
+}
+
+.vc-apsp-status-row [class*="subText"] {
+    display: none !important;
+}
+
+.vc-apsp-status-marker {
+    display: none !important;
+}
+
+.vc-apsp-status-host {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 2px;
+}
+
+.vc-apsp-status-column {
+    height: auto !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+}
+
+.vc-apsp-rich-presence-status {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 15px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    pointer-events: auto;
+}
+
+.vc-apsp-status-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+}
+
+.vc-apsp-status-line + .vc-apsp-status-line {
+    padding-top: 3px;
+    border-top: 1px solid var(--background-modifier-accent);
+}
+
+.vc-apsp-status-text {
+    display: block;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.vc-apsp-status-emoji,
+.vc-apsp-status-emoji-text {
+    flex: 0 0 auto;
+}
+
+.vc-apsp-status-emoji {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+}
+
+.vc-apsp-account-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 15px;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+}
+
+.vc-apsp-account-status-wrapper {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.vc-apsp-account-status-row {
+    box-sizing: border-box !important;
+    height: auto !important;
+    min-height: var(--vc-apsp-account-panel-height, 52px) !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
