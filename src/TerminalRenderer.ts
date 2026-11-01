@@ -64,10 +64,11 @@ export class TerminalRenderer {
                 lines.push(...art.split("\n").map((line) => TerminalRenderer.pad(line, width)))
                 lines.push(TerminalRenderer.pad(divider, width))
             } else if (section === "song") {
-                lines.push(`${accentCode}${TerminalRenderer.pad("Song", width)}${fgCode}`)
-                lines.push(this.field("Title", ctx.playbackState.songName || "Not listening", width))
-                lines.push(this.field("Artist", ctx.playbackState.songAuthor || "Not listening", width))
-                lines.push(this.field("Album", ctx.playbackState.albumName || "Unknown", width))
+                const isYouTube = (ctx.playbackState.contentType || "").toLowerCase() === "youtube"
+                lines.push(`${accentCode}${TerminalRenderer.pad(isYouTube ? "Video" : "Song", width)}${fgCode}`)
+                lines.push(this.field(isYouTube ? "Video" : "Title", ctx.playbackState.songName || "Not listening", width))
+                lines.push(this.field(isYouTube ? "Channel" : "Artist", ctx.playbackState.songAuthor || "Not listening", width))
+                lines.push(this.field(isYouTube ? "Platform" : "Album", isYouTube ? "YouTube" : (ctx.playbackState.albumName || "Unknown"), width))
                 lines.push(this.field("Playing", ctx.playbackState.isPlaying ? "Yes" : "No", width))
                 lines.push(this.field("Progress", `${ctx.statusChanger.formatSeconds(Math.max(0, Math.floor(ctx.playbackState.songProgress / 1000)))} / ${ctx.statusChanger.formatSeconds(Math.max(0, Math.floor(ctx.playbackState.songDuration / 1000)))}`, width))
                 lines.push(TerminalRenderer.pad(divider, width))
@@ -78,7 +79,7 @@ export class TerminalRenderer {
                 lines.push(TerminalRenderer.pad(divider, width))
             } else if (section === "sources") {
                 lines.push(`${accentCode}${TerminalRenderer.pad("Sources", width)}${fgCode}`)
-                lines.push(this.field("Playback", Settings.playback.source === "discordPresence" ? "Discord presence" : "Spotify API", width))
+                lines.push(this.field("Playback", this.playbackSourceLabel(), width))
                 lines.push(this.field("Lyrics", ctx.lyricsFetcher.lastFetchedFrom || "Unknown", width))
                 lines.push(TerminalRenderer.pad(divider, width))
             } else if (section === "webSocket") {
@@ -110,6 +111,14 @@ export class TerminalRenderer {
 
     private field(label: string, value: string, width: number): string {
         return TerminalRenderer.pad(`${label.padEnd(18)} ${value}`, width)
+    }
+
+    private playbackSourceLabel(): string {
+        if (Settings.playback.source === "spotifyDiscord") return "Spotify Discord connection"
+        if (Settings.playback.source === "discordPresence") return "Discord presence"
+        if (Settings.playback.source === "youtube") return "YouTube / YouTube Music extension"
+
+        return "Spotify API"
     }
 
     private getSectionOrder(): string[] {

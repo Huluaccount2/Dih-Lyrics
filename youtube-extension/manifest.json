@@ -1,0 +1,71 @@
+{
+  "manifest_version": 3,
+  "name": "dihlyrics Playback Bridge",
+  "description": "Connects YouTube, YouTube Music, and Spotify Web playback timing to dihlyrics.",
+  "version": "0.5.2",
+  "permissions": ["storage", "alarms"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.lyricsify.com/*", "https://lyricsify.com/*"],
+      "js": ["lyricsify-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://127.0.0.1:8999/*", "http://localhost:8999/*"],
+      "js": ["lyricsify-panel-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "spotify-content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "host_permissions": [
+    "https://www.lyricsify.com/*",
+    "https://lyricsify.com/*",
+    "http://127.0.0.1:8999/*",
+    "http://localhost:8999/*",
+    "https://www.youtube.com/*",
+    "https://music.youtube.com/*",
+    "https://video.google.com/*",
+    "https://open.spotify.com/*",
+    "https://api.moddest.uk/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "page.js"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ]
+    },
+    {
+      "resources": [
+        "spotify-page.js"
+      ],
+      "matches": [
+        "https://open.spotify.com/*"
+      ]
+    }
+  ]
+}

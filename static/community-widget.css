@@ -1,0 +1,412 @@
+.dih-community-widget-body {
+    min-width: 0;
+    color: #f5f7fb;
+}
+
+.dih-community-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dih-community-person {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 9px;
+    width: 100%;
+    min-height: 62px;
+    padding: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 6px;
+    background-color: rgba(18, 20, 27, .78);
+    background-position: center right;
+    background-size: cover;
+    color: #f5f7fb;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dih-community-person:hover {
+    border-color: color-mix(in srgb, var(--community-accent, #5865f2) 64%, white);
+    filter: brightness(1.08);
+}
+
+.dih-community-person.has-nameplate:hover {
+    background-color: rgba(7, 9, 13, .3);
+    background-blend-mode: multiply;
+}
+
+.dih-community-nameplate-animation {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: .82;
+    object-fit: fill;
+    pointer-events: none;
+    transition: opacity .18s ease;
+}
+
+.dih-community-person:hover .dih-community-nameplate-animation {
+    opacity: .38;
+}
+
+.dih-community-person > .dih-community-avatar,
+.dih-community-person > .dih-community-person-content {
+    position: relative;
+    z-index: 1;
+}
+
+.dih-community-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 auto;
+}
+
+.dih-community-avatar-image,
+.dih-community-avatar-fallback {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.dih-community-avatar-fallback {
+    display: grid;
+    place-items: center;
+    background: var(--community-accent, #5865f2);
+    color: white;
+    font-weight: 800;
+}
+
+.dih-community-avatar-decoration {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 120%;
+    height: 120%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.dih-community-online-dot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 11px;
+    height: 11px;
+    border: 2px solid #17191f;
+    border-radius: 50%;
+    background: #23a55a;
+}
+
+.dih-community-person-content {
+    display: flex;
+    min-width: 0;
+    align-self: center;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.dih-community-name {
+    min-width: 0;
+    overflow: hidden;
+    color: white;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dih-community-status,
+.dih-community-song {
+    display: flex;
+    min-width: 0;
+}
+
+.dih-community-status {
+    align-items: flex-start;
+    gap: 5px;
+    max-width: 100%;
+    color: rgba(243, 245, 249, .9);
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+}
+
+.dih-community-status > span:last-child {
+    min-width: 0;
+    max-width: 100%;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+}
+
+.dih-community-person.has-nameplate .dih-community-status,
+.dih-community-person.has-nameplate .dih-community-song {
+    width: calc(100% - clamp(34px, 15%, 52px));
+}
+
+.dih-community-status-emoji,
+.dih-community-status-emoji-text {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    object-fit: contain;
+    line-height: 16px;
+    text-align: center;
+}
+
+.dih-community-song {
+    color: rgba(218, 221, 228, .7);
+    font-size: 10px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.dih-community-empty {
+    padding: 28px 14px;
+    color: rgba(218, 221, 228, .62);
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: center;
+}
+
+#dih-community-profile-layer {
+    position: fixed;
+    z-index: 10050;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    font-family: Roboto, Arial, sans-serif;
+}
+
+#dih-community-profile-layer .dih-community-profile-shade {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: rgba(0, 0, 0, .72);
+}
+
+#dih-community-profile-layer .dih-community-profile-card {
+    position: relative;
+    width: min(390px, calc(100vw - 32px));
+    max-height: min(680px, calc(100vh - 32px));
+    overflow: auto;
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-radius: 8px;
+    background: linear-gradient(155deg,
+        color-mix(in srgb, var(--community-profile-primary, #5865f2) 22%, #111318),
+        color-mix(in srgb, var(--community-profile-secondary, #101116) 18%, #111318) 58%, #111318);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .55);
+    color: #f5f7fb;
+}
+
+#dih-community-profile-layer .dih-community-profile-close {
+    position: absolute;
+    z-index: 5;
+    top: 10px;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-radius: 50%;
+    background: rgba(10, 11, 15, .68);
+    color: white;
+    font-size: 21px;
+    cursor: pointer;
+}
+
+#dih-community-profile-layer .dih-community-profile-banner {
+    position: relative;
+    z-index: 2;
+    height: 126px;
+    border-radius: 8px 8px 0 0;
+}
+
+#dih-community-profile-layer .dih-community-profile-identity {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    gap: 15px;
+    min-height: 74px;
+    padding: 0 18px 12px;
+}
+
+#dih-community-profile-layer .dih-community-profile-identity > .dih-community-avatar,
+#dih-community-profile-layer .dih-community-profile-identity > .dih-community-profile-names {
+    position: relative;
+    z-index: 1;
+}
+
+#dih-community-profile-layer .dih-community-profile-identity .dih-community-nameplate-animation {
+    opacity: .58;
+}
+
+#dih-community-profile-layer .dih-community-profile-card:hover .dih-community-nameplate-animation {
+    opacity: .3;
+}
+
+#dih-community-profile-layer .dih-community-avatar.is-large {
+    width: 88px;
+    height: 88px;
+    flex: 0 0 88px;
+    margin-top: -42px;
+}
+
+#dih-community-profile-layer .dih-community-avatar.is-large .dih-community-avatar-image,
+#dih-community-profile-layer .dih-community-avatar.is-large .dih-community-avatar-fallback {
+    width: 80px;
+    height: 80px;
+    border: 5px solid #111318;
+    font-size: 28px;
+}
+
+#dih-community-profile-layer .dih-community-avatar.is-large .dih-community-avatar-decoration {
+    width: 122%;
+    height: 122%;
+}
+
+#dih-community-profile-layer .dih-community-avatar.is-large .dih-community-online-dot {
+    right: 2px;
+    bottom: 2px;
+    width: 17px;
+    height: 17px;
+    border-width: 4px;
+    border-color: #111318;
+}
+
+.dih-community-profile-names {
+    min-width: 0;
+    padding-bottom: 4px;
+}
+
+.dih-community-profile-names h2 {
+    margin: 0;
+    overflow: hidden;
+    color: white;
+    font-size: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dih-community-profile-names span,
+.dih-community-profile-footer {
+    color: rgba(222, 225, 232, .68);
+    font-size: 12px;
+}
+
+.dih-community-profile-details {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 18px 18px;
+}
+
+.dih-community-profile-section {
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, .09);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--community-profile-primary, #5865f2) 8%, rgba(255, 255, 255, .035));
+}
+
+.dih-community-profile-section > strong {
+    display: block;
+    margin-bottom: 8px;
+    color: rgba(245, 247, 251, .78);
+    font-size: 11px;
+    text-transform: uppercase;
+}
+
+.dih-community-profile-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.dih-community-profile-activity {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+}
+
+.dih-community-profile-activity > img {
+    width: 54px;
+    height: 54px;
+    border-radius: 4px;
+    object-fit: cover;
+}
+
+.dih-community-profile-activity > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.dih-community-profile-activity b,
+.dih-community-profile-activity span {
+    overflow-wrap: anywhere;
+}
+
+.dih-community-profile-activity span {
+    color: rgba(222, 225, 232, .66);
+    font-size: 12px;
+}
+
+.dih-community-profile-footer {
+    position: relative;
+    z-index: 2;
+    padding: 0 18px 16px;
+    text-align: center;
+}
+
+.dih-community-profile-effect {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    pointer-events: none;
+    transition: opacity .18s ease;
+}
+
+.dih-community-profile-card:hover .dih-community-profile-effect {
+    opacity: .46;
+}
+
+.dih-community-profile-effect img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    object-fit: fill;
+}
+
+@media (max-width: 700px) {
+    #classic-community-view {
+        max-height: 62vh;
+    }
+}

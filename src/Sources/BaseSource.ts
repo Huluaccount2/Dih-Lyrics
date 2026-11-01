@@ -9,6 +9,7 @@ export interface SongLyrics {
 
 export interface CachedSongLyrics extends SongLyrics {
     appName: string
+    manual?: boolean
 }
 
 export abstract class BaseSource {

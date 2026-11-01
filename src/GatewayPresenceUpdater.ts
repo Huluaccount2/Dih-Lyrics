@@ -3,6 +3,7 @@ import { LyricsFetcher } from "./LyricsFetcher"
 import { GatewayPresenceClient } from "./GatewayPresenceClient"
 import { Settings } from "./Settings"
 import { Debug } from "./Debug"
+import { SongLyrics } from "./Sources/BaseSource"
 
 // Same role as PlaybackStateUpdater, but sourced from your Discord "Listening to Spotify"
 // presence instead of polling the Spotify Web API. Useful if you don't want to register a
@@ -10,8 +11,6 @@ import { Debug } from "./Debug"
 // something, this reads that instead.
 //
 // Tradeoffs vs the Spotify API source, worth knowing:
-//   - Requires you to be in at least one Discord server for presence events to reach this
-//     connection (that's just how presence delivery works, nothing this app controls).
 //   - Discord's Spotify activity data is itself intermittently a few seconds behind actual
 //     playback, and Discord silently drops the activity a couple minutes into some tracks
 //     for accounts without Nitro in certain cases - if lyrics seem to lag or vanish, that's
@@ -42,6 +41,10 @@ export class DiscordPresenceUpdater {
 
     public stop(): void {
         this.client.disconnect()
+    }
+
+    public applyRefreshedLyrics(songName: string, songAuthor: string, lyrics: SongLyrics): boolean {
+        return this.playbackState.applyLyricsForSong(songName, songAuthor, lyrics)
     }
 
     private handleActivity(activity: {
@@ -81,6 +84,8 @@ export class DiscordPresenceUpdater {
         }
 
         state.songProgress = Date.now() - activity.startTimestamp
+        state.playbackRate = 1
+        state.lastProgressUpdateAt = Date.now()
         state.isPlaying = true
     }
 

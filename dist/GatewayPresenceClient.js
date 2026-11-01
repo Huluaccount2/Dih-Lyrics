@@ -31,6 +31,7 @@ class GatewayPresenceClient {
         this.selfUserId = null;
         this.reconnectAttempt = 0;
         this.closedByUs = false;
+        this.lastSessionActivitySignature = "";
         this.onSpotifyActivity = null;
         this.onConnectedChange = null;
         this.token = token;
@@ -100,6 +101,7 @@ class GatewayPresenceClient {
             this.reconnectAttempt = 0;
             Debug_1.Debug.write("[GatewayPresence] Ready - watching presence for self");
             (_b = this.onConnectedChange) === null || _b === void 0 ? void 0 : _b.call(this, true);
+            this.emitSpotifyActivityFromSessions(d.sessions);
             return;
         }
         if (type === "RESUMED") {
@@ -111,16 +113,49 @@ class GatewayPresenceClient {
             if (!this.selfUserId || ((_d = d === null || d === void 0 ? void 0 : d.user) === null || _d === void 0 ? void 0 : _d.id) !== this.selfUserId)
                 return;
             this.emitSpotifyActivity(d.activities || []);
+            return;
+        }
+        // Discord reports the current user's own activities through session dispatches.
+        // PRESENCE_UPDATE is primarily for other users and often never fires for self.
+        if (type === "SESSIONS_REPLACE" || type === "SESSIONS_UPDATE") {
+            this.emitSpotifyActivityFromSessions(Array.isArray(d) ? d : d === null || d === void 0 ? void 0 : d.sessions);
         }
     }
-    emitSpotifyActivity(activities) {
+    emitSpotifyActivityFromSessions(sessions) {
+        if (!Array.isArray(sessions))
+            return;
+        const activities = sessions.flatMap((session) => {
+            const visible = Array.isArray(session === null || session === void 0 ? void 0 : session.activities) ? session.activities : [];
+            const hidden = Array.isArray(session === null || session === void 0 ? void 0 : session.hidden_activities) ? session.hidden_activities : [];
+            return [...visible, ...hidden];
+        });
+        this.emitSpotifyActivity(activities, true);
+    }
+    emitSpotifyActivity(activities, fromSessions = false) {
         var _a, _b, _c, _d, _e;
         // Discord marks the Spotify listening activity with type 2 (LISTENING) and name
         // "Spotify". Other activities (games, custom status text, etc.) are ignored.
-        const spotify = activities.find((a) => (a === null || a === void 0 ? void 0 : a.type) === 2 && (a === null || a === void 0 ? void 0 : a.name) === "Spotify");
+        const spotify = activities.find((activity) => {
+            return (activity === null || activity === void 0 ? void 0 : activity.type) === 2 && String((activity === null || activity === void 0 ? void 0 : activity.name) || "").toLowerCase() === "spotify";
+        });
         if (!spotify || !((_a = spotify.timestamps) === null || _a === void 0 ? void 0 : _a.start)) {
+            if (fromSessions && this.lastSessionActivitySignature === "none")
+                return;
+            if (fromSessions)
+                this.lastSessionActivitySignature = "none";
             (_b = this.onSpotifyActivity) === null || _b === void 0 ? void 0 : _b.call(this, null);
             return;
+        }
+        const signature = [
+            spotify.sync_id || spotify.details || "",
+            spotify.timestamps.start,
+            spotify.timestamps.end || ""
+        ].join("|");
+        if (fromSessions && signature === this.lastSessionActivitySignature)
+            return;
+        if (fromSessions) {
+            this.lastSessionActivitySignature = signature;
+            Debug_1.Debug.write(`[GatewayPresence] Spotify session activity detected: ${spotify.details || "unknown track"}`);
         }
         // Discord's asset ID for the Spotify album art is prefixed "spotify:" followed by
         // the raw Spotify image ID - i.scdn.co serves it directly from that ID.

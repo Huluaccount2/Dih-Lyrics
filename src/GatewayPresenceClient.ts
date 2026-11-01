@@ -40,6 +40,7 @@ export class GatewayPresenceClient {
     private selfUserId: string | null = null
     private reconnectAttempt = 0
     private closedByUs = false
+    private lastSessionActivitySignature = ""
 
     public onSpotifyActivity: ActivityListener | null = null
     public onConnectedChange: ((connected: boolean) => void) | null = null
@@ -118,6 +119,7 @@ export class GatewayPresenceClient {
 
             Debug.write("[GatewayPresence] Ready - watching presence for self")
             this.onConnectedChange?.(true)
+            this.emitSpotifyActivityFromSessions(d.sessions)
 
             return
         }
@@ -133,18 +135,55 @@ export class GatewayPresenceClient {
             if (!this.selfUserId || d?.user?.id !== this.selfUserId) return
 
             this.emitSpotifyActivity(d.activities || [])
+
+            return
+        }
+
+        // Discord reports the current user's own activities through session dispatches.
+        // PRESENCE_UPDATE is primarily for other users and often never fires for self.
+        if (type === "SESSIONS_REPLACE" || type === "SESSIONS_UPDATE") {
+            this.emitSpotifyActivityFromSessions(Array.isArray(d) ? d : d?.sessions)
         }
     }
 
-    private emitSpotifyActivity(activities: any[]): void {
+    private emitSpotifyActivityFromSessions(sessions: any): void {
+        if (!Array.isArray(sessions)) return
+
+        const activities = sessions.flatMap((session) => {
+            const visible = Array.isArray(session?.activities) ? session.activities : []
+            const hidden = Array.isArray(session?.hidden_activities) ? session.hidden_activities : []
+
+            return [...visible, ...hidden]
+        })
+
+        this.emitSpotifyActivity(activities, true)
+    }
+
+    private emitSpotifyActivity(activities: any[], fromSessions = false): void {
         // Discord marks the Spotify listening activity with type 2 (LISTENING) and name
         // "Spotify". Other activities (games, custom status text, etc.) are ignored.
-        const spotify = activities.find((a) => a?.type === 2 && a?.name === "Spotify")
+        const spotify = activities.find((activity) => {
+            return activity?.type === 2 && String(activity?.name || "").toLowerCase() === "spotify"
+        })
 
         if (!spotify || !spotify.timestamps?.start) {
+            if (fromSessions && this.lastSessionActivitySignature === "none") return
+            if (fromSessions) this.lastSessionActivitySignature = "none"
             this.onSpotifyActivity?.(null)
 
             return
+        }
+
+        const signature = [
+            spotify.sync_id || spotify.details || "",
+            spotify.timestamps.start,
+            spotify.timestamps.end || ""
+        ].join("|")
+
+        if (fromSessions && signature === this.lastSessionActivitySignature) return
+        if (fromSessions) {
+            this.lastSessionActivitySignature = signature
+            Debug.write(`[GatewayPresence] Spotify session activity detected: ${spotify.details || "unknown track"}`)
         }
 
         // Discord's asset ID for the Spotify album art is prefixed "spotify:" followed by

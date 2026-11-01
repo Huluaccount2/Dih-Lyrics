@@ -32,6 +32,29 @@ const STYLES: Record<string, StyleEntry> = {
 
 export const FONT_STYLES: string[] = ["none", ...Object.keys(STYLES), "underline", "strikethrough"]
 
+const SMALL_CAPS: Record<string, string> = {
+    a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ", e: "ᴇ", f: "ꜰ", g: "ɢ",
+    h: "ʜ", i: "ɪ", j: "ᴊ", k: "ᴋ", l: "ʟ", m: "ᴍ", n: "ɴ",
+    o: "ᴏ", p: "ᴘ", q: "q", r: "ʀ", s: "ꜱ", t: "ᴛ", u: "ᴜ",
+    v: "ᴠ", w: "ᴡ", x: "x", y: "ʏ", z: "ᴢ"
+}
+
+// A portable Unicode approximation of the supplied Moddish display font. A TTF's
+// outlines cannot travel in Discord text, so this uses existing single-codepoint
+// lookalikes while preserving case and message length.
+const MODDISH_UPPER = "ȺƂϾĐƐƑƓĦƗɈҠŁϺИØƤႳЯƧŦՍѴѠЖƳƵ"
+const MODDISH_LOWER = "ɑɓƈɗɛƒɠħɨʝƙƚɯŋøƥʠɍʂƭʉʋɰχƴʐ"
+
+export const CLIENT_FONT_MARKER = "\u2063\u2062\u2063"
+
+const EXTRA_FONT_STYLES = ["small_caps", "moddish", "moddish_client", "fullwidth", "circled", "parenthesized", "squared"]
+FONT_STYLES.splice(FONT_STYLES.length - 2, 0, ...EXTRA_FONT_STYLES)
+
+// These styles keep one UTF-16 code unit per remapped ASCII letter. Mathematical
+// alphabets, squared letters, underline, and strikethrough expand the payload and
+// can exhaust Discord's field limits before a merged lyric group is complete.
+const MERGE_SAFE_FONT_STYLES = new Set(["none", "small_caps", "moddish", "moddish_client", "fullwidth", "circled", "parenthesized"])
+
 function shift(text: string, entry: StyleEntry): string {
     return [...text].map((ch) => {
         const cp = ch.codePointAt(0)
@@ -54,14 +77,77 @@ function strikethrough(text: string): string {
     return [...text].map((ch) => (/\s/.test(ch) ? ch : ch + "\u0336")).join("")
 }
 
+function smallCaps(text: string): string {
+    return [...text].map((character) => SMALL_CAPS[character.toLowerCase()] || character).join("")
+}
+
+function moddish(text: string): string {
+    return [...text].map((character) => {
+        const codepoint = character.codePointAt(0)
+        if (codepoint !== undefined && codepoint >= 0x41 && codepoint <= 0x5A) return MODDISH_UPPER[codepoint - 0x41]
+        if (codepoint !== undefined && codepoint >= 0x61 && codepoint <= 0x7A) return MODDISH_LOWER[codepoint - 0x61]
+        return character
+    }).join("")
+}
+
+function fullwidth(text: string): string {
+    return [...text].map((character) => {
+        const codepoint = character.codePointAt(0)
+        if (codepoint === 0x20) return "　"
+        if (codepoint !== undefined && codepoint >= 0x21 && codepoint <= 0x7E) {
+            return String.fromCodePoint(codepoint + 0xFEE0)
+        }
+        return character
+    }).join("")
+}
+
+function enclosed(text: string, mode: "circled" | "parenthesized" | "squared"): string {
+    return [...text].map((character) => {
+        const codepoint = character.codePointAt(0)
+        if (codepoint === undefined) return character
+
+        const lower = character.toLowerCase().codePointAt(0) || 0
+        const alphabetIndex = lower >= 0x61 && lower <= 0x7A ? lower - 0x61 : -1
+
+        if (mode === "circled") {
+            if (alphabetIndex >= 0) return String.fromCodePoint((character === character.toUpperCase() ? 0x24B6 : 0x24D0) + alphabetIndex)
+            if (codepoint === 0x30) return "⓪"
+            if (codepoint >= 0x31 && codepoint <= 0x39) return String.fromCodePoint(0x2460 + codepoint - 0x31)
+        }
+
+        if (mode === "parenthesized") {
+            if (alphabetIndex >= 0) return String.fromCodePoint(0x249C + alphabetIndex)
+            if (codepoint >= 0x31 && codepoint <= 0x39) return String.fromCodePoint(0x2474 + codepoint - 0x31)
+        }
+
+        if (mode === "squared" && alphabetIndex >= 0) return String.fromCodePoint(0x1F130 + alphabetIndex)
+        return character
+    }).join("")
+}
+
 export function applyFontStyle(text: string, style: string): string {
     if (!text || !style || style === "none") return text
     if (style === "underline") return underline(text)
     if (style === "strikethrough") return strikethrough(text)
+    if (style === "small_caps") return smallCaps(text)
+    if (style === "moddish") return moddish(text)
+    if (style === "moddish_client") return CLIENT_FONT_MARKER + text
+    if (style === "fullwidth") return fullwidth(text)
+    if (style === "circled") return enclosed(text, "circled")
+    if (style === "parenthesized") return enclosed(text, "parenthesized")
+    if (style === "squared") return enclosed(text, "squared")
 
     const entry = STYLES[style]
 
     if (!entry) return text
 
     return shift(text, entry)
+}
+
+export function isFontStyle(style: string): boolean {
+    return FONT_STYLES.includes(style)
+}
+
+export function isMergeSafeFontStyle(style: string): boolean {
+    return MERGE_SAFE_FONT_STYLES.has(style)
 }

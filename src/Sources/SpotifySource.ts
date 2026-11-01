@@ -3,8 +3,20 @@ import { Settings } from "../Settings"
 import { SpotifyService } from "../SpotifyService"
 
 interface PlayerResponse {
-    item: {
-        id: number
+    item?: {
+        id: string
+        name?: string
+        artists?: { name?: string }[]
+    }
+}
+
+interface SearchResponse {
+    tracks?: {
+        items?: {
+            id: string
+            name?: string
+            artists?: { name?: string }[]
+        }[]
     }
 }
 
@@ -20,7 +32,21 @@ interface LyricsResponse {
 }
 
 export class SpotifySource extends BaseSource {
-    public request(url: string): Promise<Response> {
+    private async ensureToken(): Promise<void> {
+        if (SpotifyService.token && SpotifyService.tokenExpiresAt > Date.now() + 30000) return
+
+        await SpotifyService.refresh()
+
+        if (!SpotifyService.token && Settings.normalizeDiscordToken(Settings.credentials.token)) {
+            await SpotifyService.refreshViaDiscordConnection()
+        }
+
+        if (!SpotifyService.token) throw new Error("Spotify authentication is unavailable")
+    }
+
+    public async request(url: string): Promise<Response> {
+        await this.ensureToken()
+
         return fetch(url, {
             "headers": {
                 "accept": "application/json",
@@ -37,15 +63,62 @@ export class SpotifySource extends BaseSource {
         })
     }
 
-    public async getSongId(): Promise<number> {
-        const request = await this.request("https://api.spotify.com/v1/me/player")
-        const json = await request.json() as PlayerResponse
+    private normalize(value: string): string {
+        return String(value || "")
+            .toLowerCase()
+            .replace(/\([^)]*(official|audio|video|lyrics?|visualizer)[^)]*\)/gi, " ")
+            .replace(/\[[^\]]*(official|audio|video|lyrics?|visualizer)[^\]]*\]/gi, " ")
+            .replace(/[^a-z0-9]+/g, " ")
+            .trim()
+    }
 
-        return json.item.id
+    private matchesRequestedTrack(item: NonNullable<PlayerResponse["item"]>, name: string, artist: string): boolean {
+        const requestedName = this.normalize(name)
+        const requestedArtist = this.normalize(artist)
+        const itemName = this.normalize(item.name || "")
+        const itemArtists = this.normalize((item.artists || []).map((entry) => entry.name || "").join(" "))
+
+        if (!requestedName || !itemName) return false
+
+        const titleMatches = itemName === requestedName
+            || itemName.includes(requestedName)
+            || requestedName.includes(itemName)
+        const artistMatches = !requestedArtist
+            || (!!itemArtists
+                && (itemArtists.includes(requestedArtist) || requestedArtist.includes(itemArtists)))
+
+        return titleMatches && artistMatches
+    }
+
+    public async getSongId(name: string, artist: string): Promise<string> {
+        const playerRequest = await this.request("https://api.spotify.com/v1/me/player")
+
+        if (playerRequest.ok && playerRequest.status !== 204) {
+            const player = await playerRequest.json() as PlayerResponse
+
+            if (player.item?.id && this.matchesRequestedTrack(player.item, name, artist)) {
+                return player.item.id
+            }
+        }
+
+        const query = [name, artist].filter(Boolean).join(" ")
+        const searchRequest = await this.request(
+            `https://api.spotify.com/v1/search?type=track&limit=5&q=${encodeURIComponent(query)}`
+        )
+
+        if (!searchRequest.ok) throw new Error(`Spotify search failed: ${searchRequest.status}`)
+
+        const search = await searchRequest.json() as SearchResponse
+        const tracks = search.tracks?.items || []
+        const match = tracks.find((track) => this.matchesRequestedTrack(track, name, artist)) || tracks[0]
+
+        if (!match?.id) throw new Error("Spotify could not match this song")
+
+        return match.id
     }
 
     public async getLyrics(name: string, artist: string): Promise<SongLyrics> {
-        const songId = await this.getSongId()
+        const songId = await this.getSongId(name, artist)
 
         const request = await this.request(
             `https://spclient.wg.spotify.com/color-lyrics/v2/track/${songId}?format=json&vocalRemoval=false&market=from_token`

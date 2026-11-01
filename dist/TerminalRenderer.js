@@ -53,10 +53,11 @@ class TerminalRenderer {
                 lines.push(TerminalRenderer.pad(divider, width));
             }
             else if (section === "song") {
-                lines.push(`${accentCode}${TerminalRenderer.pad("Song", width)}${fgCode}`);
-                lines.push(this.field("Title", ctx.playbackState.songName || "Not listening", width));
-                lines.push(this.field("Artist", ctx.playbackState.songAuthor || "Not listening", width));
-                lines.push(this.field("Album", ctx.playbackState.albumName || "Unknown", width));
+                const isYouTube = (ctx.playbackState.contentType || "").toLowerCase() === "youtube";
+                lines.push(`${accentCode}${TerminalRenderer.pad(isYouTube ? "Video" : "Song", width)}${fgCode}`);
+                lines.push(this.field(isYouTube ? "Video" : "Title", ctx.playbackState.songName || "Not listening", width));
+                lines.push(this.field(isYouTube ? "Channel" : "Artist", ctx.playbackState.songAuthor || "Not listening", width));
+                lines.push(this.field(isYouTube ? "Platform" : "Album", isYouTube ? "YouTube" : (ctx.playbackState.albumName || "Unknown"), width));
                 lines.push(this.field("Playing", ctx.playbackState.isPlaying ? "Yes" : "No", width));
                 lines.push(this.field("Progress", `${ctx.statusChanger.formatSeconds(Math.max(0, Math.floor(ctx.playbackState.songProgress / 1000)))} / ${ctx.statusChanger.formatSeconds(Math.max(0, Math.floor(ctx.playbackState.songDuration / 1000)))}`, width));
                 lines.push(TerminalRenderer.pad(divider, width));
@@ -69,7 +70,7 @@ class TerminalRenderer {
             }
             else if (section === "sources") {
                 lines.push(`${accentCode}${TerminalRenderer.pad("Sources", width)}${fgCode}`);
-                lines.push(this.field("Playback", Settings_1.Settings.playback.source === "discordPresence" ? "Discord presence" : "Spotify API", width));
+                lines.push(this.field("Playback", this.playbackSourceLabel(), width));
                 lines.push(this.field("Lyrics", ctx.lyricsFetcher.lastFetchedFrom || "Unknown", width));
                 lines.push(TerminalRenderer.pad(divider, width));
             }
@@ -102,6 +103,15 @@ class TerminalRenderer {
     }
     field(label, value, width) {
         return TerminalRenderer.pad(`${label.padEnd(18)} ${value}`, width);
+    }
+    playbackSourceLabel() {
+        if (Settings_1.Settings.playback.source === "spotifyDiscord")
+            return "Spotify Discord connection";
+        if (Settings_1.Settings.playback.source === "discordPresence")
+            return "Discord presence";
+        if (Settings_1.Settings.playback.source === "youtube")
+            return "YouTube / YouTube Music extension";
+        return "Spotify API";
     }
     getSectionOrder() {
         const configured = Array.isArray(Settings_1.Settings.terminal.sectionOrder) ? Settings_1.Settings.terminal.sectionOrder : [];

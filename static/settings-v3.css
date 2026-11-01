@@ -1,0 +1,772 @@
+.settings-v3-page {
+    background: #0b0d0f;
+}
+
+.settings-v3-page #menu-UI.settings-v3 {
+    --focus-accent: var(--panel-accent, var(--accent, #4ca7a3));
+    --focus-border: rgba(220, 229, 230, 0.13);
+    --focus-surface: rgba(18, 21, 23, var(--v2-settings-alpha, 0.65));
+    --focus-chrome: rgba(10, 13, 15, var(--v2-chrome-alpha, 0.75));
+    --focus-muted: rgba(203, 212, 213, 0.68);
+    display: grid !important;
+    grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-rows: 72px minmax(0, 1fr);
+    isolation: isolate;
+    background: #0b0d0f;
+}
+
+.settings-v3-page #menu-UI.settings-v3::before {
+    content: "";
+    position: absolute;
+    inset: -42px;
+    z-index: -2;
+    pointer-events: none;
+    background-color: #0b0d0f;
+    background-image: var(--album-background-image, none);
+    background-position: center;
+    background-size: cover;
+    filter: blur(42px) saturate(1.08) brightness(0.33);
+    opacity: 0.5;
+    transform: scale(1.06);
+}
+
+.settings-v3-page #menu-UI.settings-v3::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(7, 9, 10, 0.52);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #weather-sky {
+    z-index: -1;
+    opacity: 0.42;
+}
+
+.settings-v3-page #menu-UI.settings-v3,
+.settings-v3-page #menu-UI.settings-v3 * {
+    letter-spacing: 0;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-header {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 18px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    overflow: hidden;
+    border: 0;
+    border-right: 1px solid var(--focus-border);
+    background: var(--focus-chrome);
+    box-shadow: none;
+    backdrop-filter: blur(24px);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #app-title {
+    flex: 0 0 auto;
+    padding: 3px 10px 12px;
+    border-bottom: 1px solid var(--focus-border);
+    color: #f3f6f6;
+    font-size: 20px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #app-title-accent {
+    color: var(--focus-accent);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-tabs {
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button {
+    width: 100%;
+    height: 42px;
+    min-height: 42px;
+    margin: 0;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: rgba(218, 225, 226, 0.72);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button:hover {
+    border-color: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.045);
+    color: #f5f7f7;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button.cur-tab {
+    border-color: color-mix(in srgb, var(--focus-accent) 34%, transparent);
+    background: color-mix(in srgb, var(--focus-accent) 11%, rgba(12, 15, 17, 0.86)) !important;
+    color: #ffffff;
+    box-shadow: inset 3px 0 0 var(--focus-accent);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-nav-icon {
+    width: 27px;
+    height: 27px;
+    flex: 0 0 27px;
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--focus-accent);
+    font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-drag-handle {
+    margin-left: auto;
+    color: rgba(210, 218, 219, 0.3);
+    cursor: grab;
+    font-size: 11px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .tab-button.dragging {
+    opacity: 0.4;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-nav-footer {
+    flex: 0 0 auto;
+    padding: 11px 4px 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    border-top: 1px solid var(--focus-border);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-version {
+    grid-column: 1 / 3;
+    color: var(--focus-accent);
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-nav-footer button {
+    min-width: 0;
+    min-height: 30px;
+    padding: 4px 6px;
+    border: 1px solid var(--focus-border);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.035);
+    color: rgba(230, 235, 236, 0.78);
+    font-size: 10px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-nav-footer button:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-topbar {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    padding: 10px 18px;
+    display: grid;
+    grid-template-columns: 48px minmax(140px, 1fr) minmax(80px, 0.7fr) auto auto auto auto;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--focus-border);
+    background: var(--focus-chrome);
+    backdrop-filter: blur(24px);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-cover {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border: 1px solid var(--focus-border);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.045);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-cover.focus-cover-empty {
+    opacity: 0.22;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-track {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-now-label {
+    color: var(--focus-accent);
+    font-size: 8px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-track-title,
+.settings-v3-page #menu-UI.settings-v3 #focus-track-artist {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-track-title {
+    color: #f5f7f7;
+    font-size: 14px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-track-artist {
+    color: var(--focus-muted);
+    font-size: 10px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-progress {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-progress-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--focus-accent);
+    transition: width 0.3s linear;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-playback-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-playback-controls button,
+.settings-v3-page #menu-UI.settings-v3 #focus-open-lyrics,
+.settings-v3-page #menu-UI.settings-v3 #focus-open-community,
+.settings-v3-page #menu-UI.settings-v3 #focus-close-lyrics {
+    height: 32px;
+    min-width: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--focus-border);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #edf1f1;
+    font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+    font-size: 12px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-playback-controls button:hover,
+.settings-v3-page #menu-UI.settings-v3 #focus-open-lyrics:hover,
+.settings-v3-page #menu-UI.settings-v3 #focus-open-community:hover,
+.settings-v3-page #menu-UI.settings-v3 #focus-close-lyrics:hover {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-playback-controls button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-active-users #active-users-counter {
+    min-height: 32px;
+    padding: 6px 9px;
+    border: 1px solid var(--focus-border);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.035);
+    color: #edf1f1;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #menu-contents {
+    display: contents;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #tab-area {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    padding: 18px 24px 44px;
+    overflow-y: auto;
+    background: transparent;
+    scrollbar-gutter: stable;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-page-tools {
+    width: min(100%, 900px);
+    min-height: 65px;
+    margin: 0 auto 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--focus-border);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-page-kicker {
+    color: var(--focus-accent);
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-page-title {
+    margin: 3px 0 0;
+    color: #f6f8f8;
+    font-size: 21px;
+    line-height: 1.15;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter-wrap {
+    width: min(300px, 44%);
+    height: 34px;
+    padding: 0 8px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid var(--focus-border);
+    border-radius: 5px;
+    background: rgba(5, 8, 9, 0.38);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter-wrap > span {
+    color: var(--focus-muted);
+    font-size: 13px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter {
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #eef2f2;
+    font-size: 11px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter::-webkit-search-cancel-button {
+    display: none;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter-clear {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--focus-muted);
+    font-size: 17px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-filter-empty {
+    width: min(100%, 900px);
+    margin: 12px auto;
+    padding: 18px;
+    border: 1px dashed var(--focus-border);
+    color: var(--focus-muted);
+    font-size: 12px;
+    text-align: center;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .tab-content {
+    width: min(100%, 900px);
+    margin: 0 auto;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings-grid {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .section-heading {
+    grid-column: 1 !important;
+    margin: 12px 0 0;
+    padding: 8px 2px 6px;
+    border-bottom: 1px solid var(--focus-border);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .section-heading-title {
+    color: var(--focus-accent) !important;
+    font-size: 10px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .section-heading-description {
+    color: var(--focus-muted) !important;
+    font-size: 10px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings {
+    grid-column: 1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 16px 18px;
+    overflow: visible;
+    border: 1px solid var(--focus-border);
+    border-radius: 6px;
+    background: var(--focus-surface) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    backdrop-filter: blur(18px);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings-name {
+    min-height: 29px;
+    margin: -4px 0 8px;
+    padding: 4px 0 9px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--focus-border);
+    color: #f2f5f5;
+    font-size: 13px;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings-name:focus-visible {
+    outline: 1px solid var(--focus-accent);
+    outline-offset: 3px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-card-toggle {
+    margin-left: auto;
+    color: var(--focus-muted);
+    font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+    font-size: 13px;
+    transition: transform 0.16s ease;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings.focus-card-collapsed {
+    padding-bottom: 8px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings.focus-card-collapsed > :not(.settings-name) {
+    display: none !important;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings.focus-card-collapsed > .settings-name {
+    margin-bottom: 0;
+    border-bottom-color: transparent;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings.focus-card-collapsed .focus-card-toggle {
+    transform: rotate(180deg);
+}
+
+.settings-v3-page #menu-UI.settings-v3 .option {
+    min-width: 0;
+    min-height: 28px;
+    margin: 4px 0;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings input:not([type="checkbox"]):not([type="color"]):not([type="range"]),
+.settings-v3-page #menu-UI.settings-v3 .settings select,
+.settings-v3-page #menu-UI.settings-v3 .settings textarea,
+.settings-v3-page #menu-UI.settings-v3 .settings .b-area {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .settings textarea {
+    box-sizing: border-box;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-search-hidden,
+.settings-v3-page #menu-UI.settings-v3 .focus-search-heading-hidden {
+    display: none !important;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #now-playing-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1004;
+    width: min(370px, 100vw);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 0;
+    border-left: 1px solid var(--focus-border);
+    background: rgba(10, 13, 15, 0.94);
+    box-shadow: -18px 0 42px rgba(0, 0, 0, 0.35);
+    transform: translateX(102%);
+    transition: transform 0.22s ease;
+}
+
+.settings-v3-page #menu-UI.settings-v3.focus-drawer-open #now-playing-sidebar {
+    transform: translateX(0);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-drawer-header {
+    position: relative;
+    z-index: 2;
+    min-height: 58px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--focus-border);
+    background: rgba(8, 11, 13, 0.7);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-drawer-header > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #54d879;
+    box-shadow: 0 0 0 3px rgba(84, 216, 121, 0.12);
+}
+
+.settings-v3-page #menu-UI.settings-v3 #now-playing-sidebar #np-content {
+    padding-top: 14px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-community-drawer {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 14px 12px;
+    overflow: hidden;
+}
+
+.settings-v3-page #menu-UI.settings-v3.focus-community-open #now-playing-sidebar #np-content {
+    display: none;
+}
+
+.settings-v3-page #menu-UI.settings-v3.focus-community-open #focus-community-drawer {
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-community-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 0 0 auto;
+    padding: 2px 2px 12px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-community-intro strong {
+    color: #f1f5f5;
+    font-size: 13px;
+}
+
+.settings-v3-page #menu-UI.settings-v3 .focus-community-intro span {
+    color: var(--focus-muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-community-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.settings-v3-page #menu-UI.settings-v3 #focus-drawer-shade {
+    position: fixed;
+    inset: 0;
+    z-index: 1003;
+    display: block;
+    border: 0;
+    background: rgba(0, 0, 0, 0.48);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+}
+
+.settings-v3-page #menu-UI.settings-v3.focus-drawer-open #focus-drawer-shade {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (max-width: 1040px) {
+    .settings-v3-page #menu-UI.settings-v3 {
+        grid-template-columns: 76px minmax(0, 1fr);
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-header {
+        padding: 16px 9px 10px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #app-title {
+        padding: 4px 0 12px;
+        overflow: hidden;
+        font-size: 0;
+        text-align: center;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #app-title-accent {
+        font-size: 17px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button {
+        justify-content: center;
+        padding: 0;
+        overflow: hidden;
+        font-size: 0;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 .focus-nav-icon {
+        width: 32px;
+        height: 32px;
+        flex-basis: 32px;
+        font-size: 15px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 .focus-drag-handle,
+    .settings-v3-page #menu-UI.settings-v3 .focus-nav-footer {
+        display: none;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-topbar {
+        grid-template-columns: 48px minmax(120px, 1fr) minmax(60px, 0.5fr) auto auto auto;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-active-users {
+        display: none;
+    }
+}
+
+@media (max-width: 760px) {
+    .settings-v3-page #menu-UI.settings-v3 {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 58px 64px minmax(0, 1fr);
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-header {
+        grid-column: 1;
+        grid-row: 1;
+        width: 100%;
+        height: 58px;
+        padding: 0 8px;
+        flex-direction: row;
+        align-items: center;
+        gap: 7px;
+        border-right: 0;
+        border-bottom: 1px solid var(--focus-border);
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #app-title {
+        width: 42px;
+        flex: 0 0 42px;
+        padding: 0;
+        border: 0;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-tabs {
+        height: 58px;
+        padding: 0;
+        flex-direction: row;
+        align-items: center;
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button {
+        width: 42px;
+        min-width: 42px;
+        height: 42px;
+        min-height: 42px;
+        flex: 0 0 42px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #menu-tabs > .tab-button.cur-tab {
+        box-shadow: inset 0 -3px 0 var(--focus-accent);
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-topbar {
+        grid-column: 1;
+        grid-row: 2;
+        padding: 8px 10px;
+        grid-template-columns: 44px minmax(80px, 1fr) auto auto auto;
+        gap: 8px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-cover {
+        width: 44px;
+        height: 44px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-progress,
+    .settings-v3-page #menu-UI.settings-v3 #focus-active-users {
+        display: none;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-playback-controls button:not([data-control="play"]) {
+        display: none;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-open-community {
+        width: 42px;
+        padding: 0 5px;
+        overflow: hidden;
+        font-size: 0;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-open-community::after {
+        content: "Board";
+        font-size: 9px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #tab-area {
+        grid-column: 1;
+        grid-row: 3;
+        padding: 12px 12px 34px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-page-tools {
+        min-height: 80px;
+        align-items: flex-start;
+        flex-direction: column;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 #focus-filter-wrap {
+        width: 100%;
+    }
+
+    .settings-v3-page #menu-UI.settings-v3 .settings {
+        padding: 14px;
+    }
+}

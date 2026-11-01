@@ -1,4 +1,145 @@
+# 67.8
+
+## Rich Presence
+- Renamed the displayed activity to **dihlyrics**.
+- Click the activity text or cover art to open the current Spotify song, episode, YouTube video, or YouTube Music song.
+- Added an **Open song**, **Open episode**, or **Watch video** button that follows the current playback item.
+- Private playback does not expose a media link; missing or invalid media IDs do not generate links.
+- Added independent YouTube video output: **Follow lyrics settings**, **Custom status only**, **Rich Presence only**, **Both**, or **Alternate by song/video**. Spotify and YouTube Music retain the main lyrics output mode.
+- Switching output routes clears the previous output and lets the current lyric update on the new route.
+
+## Equicord Integration
+- Included the optimized AccountPanelServerProfile userplugin, retaining existing profile, font, status, and composer controls.
+- Reduced lyric-status layout-observer churn and kept text and emoji nodes mounted during updates.
+- Added a checksum-verified preservation snapshot and rebuild helper for source updates. Prebuilt reinstalls and breaking upstream API changes can still require repair.
+- Fixed bundled-source build identity so installing from a release ZIP does not require this project to be a Git checkout.
+
+## Release Packaging
+- Windows and macOS downloads keep the established **dihlyrics-windows.zip** and **dihlyrics-mac.zip** names.
+- Updated version and build markers to 67.8.
+- Packages exclude personal settings, tokens, listening caches, chat data, logs, local dependencies, device fingerprints, and private build backups.
+
+Discord may hide your own Rich Presence buttons from you; other viewers can use them. Older Discord clients may display fewer clickable fields.
+
+
 # Changelog
+
+## Unreleased
+
+## 67.5 - 2026-08-14
+
+This update substantially expands playback support, customization, Discord output, platform compatibility, and the settings experience.
+
+### New settings experiences
+
+- Added three complete settings layouts: **Classic**, **Modern**, and **Focus**.
+- Added a layout picker to the Classic navigation bar.
+- Modern provides a dashboard-style interface with live, draggable widgets.
+- Focus provides a calmer single-column interface with collapsible sections.
+- Your selected layout is remembered between launches.
+- Updated the first-launch tutorial to cover the latest features.
+- Added a dedicated Help section with setup instructions and troubleshooting.
+- Added clearer descriptions and help buttons throughout the panel.
+
+### YouTube and YouTube Music
+
+- Added playback and synchronized transcript support for regular YouTube videos.
+- Added improved YouTube Shorts detection and transcript retrieval.
+- Added YouTube Music support using the normal ordered lyric sources.
+- Added automatic switching between music and YouTube playback.
+- Music playback remains prioritized when YouTube and music are playing together.
+- Dihlyrics returns to the previous playback source after YouTube remains inactive for 10 seconds.
+- Added general and per-video timing offsets.
+- Added video-specific privacy settings and output rules.
+- Added a dedicated YouTube transcript cache.
+- YouTube cache files now use readable `Video Title-Channel Name` filenames.
+- Improved seeking, pausing, playback-rate tracking, titles, and progress synchronization.
+
+### Music playback
+
+- Added **Spotify Discord Connection** as another playback source.
+- Improved Spotify Web playback-speed detection for slowed or sped-up music.
+- Playback-speed synchronization now follows automatically queued songs.
+- Improved transitions between Spotify playback sources.
+- Added automatic fallback to Discord Presence when direct Spotify playback becomes temporarily unavailable.
+- Improved song detection after pauses, skips, and source changes.
+
+### Discord output
+
+- Added a dedicated Rich Presence settings tab.
+- Choose between status output, Rich Presence, both simultaneously, or alternating between them.
+- Configure how many qualifying songs each output method should use.
+- Songs must play for at least one minute before counting toward output rotation.
+- Added independent Rich Presence line-merging controls.
+- Rich Presence now displays two stacked lyric lines with album artwork.
+- Rich Presence lyric pairs now advance without repeating the previous pair's second line.
+- Improved formatting and truncation when Unicode font styles are enabled.
+- Expanded Unicode fonts are restricted only when the currently active output route uses merging.
+- Added repeated-line suppression to avoid unnecessary identical updates.
+- Improved Gateway delivery with reconnect handling, current-line prioritization, and REST fallback.
+- Added pause-status and no-lyrics behavior controls.
+- Added automatic and manual profile-color shifting based on album artwork.
+
+### Lyrics and caching
+
+- Added per-song saved timing offsets.
+- Added per-song status rules and privacy controls.
+- Added configurable cache rechecks after repeated qualifying listens.
+- Empty lyric caches are always searched again.
+- Songs can be exempted from automatic cache replacement.
+- Added an undo option for the most recent cache replacement.
+- Improved regular merging, smart merging, offsets, auto-offset calculations, and seeking behavior.
+- Improved lyric timing when playback speed changes.
+
+### Appearance
+
+- Added **Dynamic Album**, extending album artwork colors across the settings panel.
+- Added **Dynamic Weather**, with location suggestions, live weather scenes, and Fahrenheit/Celsius selection.
+- Added separate transparency controls for settings panels and live widgets.
+- Improved the Standard, Discord Server, Midnight, Dynamic Album, and Retro Terminal themes.
+- Font names in the selector now preview their corresponding style.
+- Improved contrast, wrapping, responsive sizing, and background readability.
+
+### Community
+
+- Added an active-user counter to the settings navigation.
+- Added an optional Community widget to Modern settings.
+- See other opted-in Dihlyrics listeners, their current lyrics, song, artwork, and selected formatting.
+- Community profiles support avatars, decorations, nameplates, profile effects, banners, and profile colors.
+- Clicking a listener opens a Discord-inspired community profile preview.
+- Smart Privacy automatically hides protected playback information.
+- Community features remain optional and do not interrupt normal playback when unavailable.
+
+### Terminal and setup
+
+- Redesigned the terminal as an in-place dashboard instead of continuously adding output.
+- Added album artwork, organized information sections, custom colors, and draggable section ordering.
+- Added Dashboard, Compact, Karaoke, and Operations terminal presets.
+- Video titles and channel names now appear during YouTube playback.
+- Added separate Windows and macOS releases.
+- Launchers can install a private compatible Node.js runtime and required dependencies automatically.
+- Improved startup reliability and automatic settings-panel opening.
+- Added a GitHub-ready exporter that removes local settings, caches, logs, temporary data, and other personal files.
+
+### Equicord integration
+
+- Added an Equicord section with setup information and source-build instructions.
+- Added one-click build and injection from the included Equicord source.
+- Added a sanitized recommended preset for fresh Equicord installs without overwriting existing settings.
+- Included the Dihlyrics display integration for expanded statuses and Rich Presence lyrics.
+- Improved compatibility with profile, avatar, member-list, and activity displays.
+
+### Fixes and polish
+
+- Fixed lyric panels jumping, drifting, clipping, or scrolling the entire sidebar.
+- Fixed playback progress continuing after certain pause events.
+- Fixed lyrics failing to update after seeking backward.
+- Fixed transcript refreshes after YouTube navigation and extension reloads.
+- Fixed settings disappearing after tab reorganization.
+- Fixed controls and text overflowing their containers.
+- Fixed album artwork occasionally appearing as a missing image in Rich Presence.
+- Fixed repeated browser tabs and inconsistent launcher behavior.
+- Improved synchronization, source switching, cache handling, and general playback reliability.
 
 ## 3.4.2
 

@@ -17,6 +17,12 @@ interface CustomStatusActivity {
     created_at: number
 }
 
+interface PendingPresence {
+    activity: CustomStatusActivity | null
+    payloadKey: string
+    description: string
+}
+
 export class GatewayStatusClient {
     private ws: WebSocket | null = null
     private heartbeatTimer: NodeJS.Timeout | null = null
@@ -30,6 +36,8 @@ export class GatewayStatusClient {
     private recentSendTimes: number[] = []
     private lastPayloadKey = ""
     private currentActivity: CustomStatusActivity | null = null
+    private pendingPresence: PendingPresence | null = null
+    private pendingTimer: NodeJS.Timeout | null = null
     private flashTimer: NodeJS.Timeout | null = null
     private flashActive = false
     private flashIndex = -1
@@ -53,31 +61,22 @@ export class GatewayStatusClient {
         this.connected = false
         this.reconnecting = false
         this.clearHeartbeat()
+        this.clearPendingTimer()
+        this.pendingPresence = null
         this.ws?.close()
         this.ws = null
     }
 
     public setCustomStatus(text: string, emojiName: string | null, emojiId: string | null = null): boolean | "hold" {
         if (!Settings.gateway.enabled) return false
-        if (!this.connected) {
-            this.connect()
-            return false
-        }
+        if (!Settings.credentials.token) return false
 
         const now = Date.now()
-        const minInterval = Math.max(0, Settings.gateway.minIntervalMs || 0)
-
-        if (minInterval && now - this.lastSendAt < minInterval) return false
-
-        this.recentSendTimes = this.recentSendTimes.filter((time) => now - time <= 20000)
-        if (this.recentSendTimes.length >= 5) {
-            Debug.write("[GatewayStatus] Discord gateway presence limit reached (5 sends/20s)")
-            return false
-        }
-
         const status = this.resolvePresenceStatus()
         const payloadKey = `${status}|${text || ""}|${emojiName || ""}|${emojiId || ""}`
-        if (payloadKey === this.lastPayloadKey) return false
+
+        if (payloadKey === this.lastPayloadKey && !this.pendingPresence) return "hold"
+        if (payloadKey === this.pendingPresence?.payloadKey) return "hold"
 
         const activity = {
             id: "custom",
@@ -87,17 +86,44 @@ export class GatewayStatusClient {
             emoji: emojiName ? { name: emojiName, id: emojiId } : null,
             created_at: now
         }
-        this.currentActivity = activity
 
-        this.sendPresence(status)
+        this.pendingPresence = {
+            activity,
+            payloadKey,
+            description: `custom status "${text}"`
+        }
 
-        this.lastPayloadKey = payloadKey
-        this.lastSendAt = now
-        this.recentSendTimes.push(now)
-        Debug.write(`[GatewayStatus] Sent custom status over gateway: "${text}"`)
-        this.startStatusFlash()
+        if (!this.connected) {
+            this.connect()
+            Debug.write(`[GatewayStatus] Queued latest status while connecting: "${text}"`)
+            return "hold"
+        }
 
-        return true
+        return this.flushPendingPresence() ? true : "hold"
+    }
+
+    public clearCustomStatus(): boolean | "hold" {
+        if (!Settings.gateway.enabled) return false
+        if (!Settings.credentials.token) return false
+
+        const status = this.resolvePresenceStatus()
+        const payloadKey = `${status}|<clear>`
+
+        if (payloadKey === this.lastPayloadKey && !this.pendingPresence) return "hold"
+
+        this.pendingPresence = {
+            activity: null,
+            payloadKey,
+            description: "status clear"
+        }
+
+        if (!this.connected) {
+            this.connect()
+            Debug.write("[GatewayStatus] Queued status clear while connecting")
+            return "hold"
+        }
+
+        return this.flushPendingPresence() ? true : "hold"
     }
 
     public stopStatusFlash(restorePresence: boolean = false): void {
@@ -111,7 +137,7 @@ export class GatewayStatusClient {
 
         const restoreStatus = this.normalizePresenceStatus(Settings.statusFlash.restoreStatus || Settings.gateway.presenceStatus)
         Debug.write(`[GatewayStatus] Restoring presence to ${restoreStatus}`)
-        this.sendPresence(restoreStatus)
+        this.trySendPresence(restoreStatus)
     }
 
     public getDebugState(): Record<string, number | string | boolean> {
@@ -125,7 +151,8 @@ export class GatewayStatusClient {
             recentSends: this.recentSendTimes.length,
             flashEnabled: Settings.statusFlash.enabled,
             flashActive: this.flashActive,
-            nextSendInMs: Math.max(0, (this.lastSendAt + Math.max(0, Settings.gateway.minIntervalMs || 0)) - now)
+            pendingStatus: !!this.pendingPresence,
+            nextSendInMs: this.getPresenceWaitMs(now)
         }
     }
 
@@ -163,8 +190,16 @@ export class GatewayStatusClient {
         const states = this.getFlashStates()
         if (!states.length) return
 
-        this.flashIndex = (this.flashIndex + 1) % states.length
-        this.sendPresence(states[this.flashIndex])
+        if (this.pendingPresence) {
+            this.flushPendingPresence()
+            return
+        }
+
+        const nextIndex = (this.flashIndex + 1) % states.length
+
+        if (this.trySendPresence(states[nextIndex])) {
+            this.flashIndex = nextIndex
+        }
     }
 
     private getFlashStates(): PresenceStatus[] {
@@ -232,11 +267,13 @@ export class GatewayStatusClient {
             this.reconnecting = false
             this.reconnectAttempt = 0
             Debug.write("[GatewayStatus] Ready")
+            this.schedulePendingFlush(0)
         } else if (type === "RESUMED") {
             this.connected = true
             this.reconnecting = false
             this.reconnectAttempt = 0
             Debug.write("[GatewayStatus] Resumed")
+            this.schedulePendingFlush(0)
         }
     }
 
@@ -296,6 +333,85 @@ export class GatewayStatusClient {
         })
     }
 
+    private trySendPresence(status: PresenceStatus): boolean {
+        if (!this.connected || this.getPresenceWaitMs() > 0) return false
+
+        this.sendPresence(status)
+        this.recordPresenceSend()
+
+        return true
+    }
+
+    private flushPendingPresence(): boolean {
+        const pending = this.pendingPresence
+
+        if (!pending || !this.connected) return false
+
+        const waitMs = this.getPresenceWaitMs()
+
+        if (waitMs > 0) {
+            this.schedulePendingFlush(waitMs)
+            Debug.write(`[GatewayStatus] Holding latest ${pending.description} for ${waitMs}ms`)
+            return false
+        }
+
+        this.pendingPresence = null
+        this.currentActivity = pending.activity
+        this.sendPresence(this.resolvePresenceStatus())
+        this.recordPresenceSend()
+        this.lastPayloadKey = pending.payloadKey
+        Debug.write(`[GatewayStatus] Sent queued ${pending.description} over gateway`)
+
+        if (pending.activity) this.startStatusFlash()
+
+        return true
+    }
+
+    private getPresenceWaitMs(now: number = Date.now()): number {
+        const minInterval = Math.max(0, Number(Settings.gateway.minIntervalMs) || 0)
+        const intervalWait = this.lastSendAt
+            ? Math.max(0, (this.lastSendAt + minInterval) - now)
+            : 0
+
+        this.recentSendTimes = this.recentSendTimes.filter((time) => now - time < 20000)
+
+        const windowWait = this.recentSendTimes.length >= 5
+            ? Math.max(0, (this.recentSendTimes[0] + 20050) - now)
+            : 0
+
+        return Math.max(intervalWait, windowWait)
+    }
+
+    private recordPresenceSend(): void {
+        const now = Date.now()
+
+        this.lastSendAt = now
+        this.recentSendTimes = this.recentSendTimes.filter((time) => now - time < 20000)
+        this.recentSendTimes.push(now)
+    }
+
+    private schedulePendingFlush(delayMs: number): void {
+        if (!this.pendingPresence || !Settings.gateway.enabled) return
+
+        this.clearPendingTimer()
+        this.pendingTimer = setTimeout(() => {
+            this.pendingTimer = null
+
+            if (!this.pendingPresence) return
+            if (!this.connected) {
+                this.connect()
+                return
+            }
+
+            this.flushPendingPresence()
+        }, Math.max(0, delayMs))
+    }
+
+    private clearPendingTimer(): void {
+        if (this.pendingTimer) clearTimeout(this.pendingTimer)
+        this.pendingTimer = null
+    }
+
     private startHeartbeat(intervalMs: number): void {
         this.clearHeartbeat()
         this.heartbeatAckReceived = true
@@ -332,6 +448,7 @@ export class GatewayStatusClient {
     private handleClose(code: number, reason: string): void {
         this.clearHeartbeat()
         this.stopStatusFlash(false)
+        this.clearPendingTimer()
         this.connected = false
         this.ws = null
 

@@ -7,10 +7,14 @@ class Autooffset {
         this.limit = 0;
     }
     addValue(value) {
+        if (this.limit <= 0 || !Number.isFinite(value))
+            return;
         this.keys.pop();
         this.keys.unshift(value);
     }
     getAverageValue() {
+        if (!this.keys.length)
+            return 0;
         let value = 0;
         for (const key of this.keys) {
             value += key;
@@ -18,11 +22,10 @@ class Autooffset {
         return value / this.keys.length;
     }
     setLimit(limit) {
-        this.limit = limit;
-        this.keys.splice(limit);
-        for (let i = limit; i > this.keys.length; i--) {
+        this.limit = Math.max(0, Math.round(Number(limit) || 0));
+        this.keys.splice(this.limit);
+        while (this.keys.length < this.limit)
             this.keys.push(0);
-        }
     }
 }
 exports.Autooffset = Autooffset;

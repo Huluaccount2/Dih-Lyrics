@@ -18,8 +18,6 @@ const Debug_1 = require("./Debug");
 // something, this reads that instead.
 //
 // Tradeoffs vs the Spotify API source, worth knowing:
-//   - Requires you to be in at least one Discord server for presence events to reach this
-//     connection (that's just how presence delivery works, nothing this app controls).
 //   - Discord's Spotify activity data is itself intermittently a few seconds behind actual
 //     playback, and Discord silently drops the activity a couple minutes into some tracks
 //     for accounts without Nitro in certain cases - if lyrics seem to lag or vanish, that's
@@ -44,6 +42,9 @@ class DiscordPresenceUpdater {
     stop() {
         this.client.disconnect();
     }
+    applyRefreshedLyrics(songName, songAuthor, lyrics) {
+        return this.playbackState.applyLyricsForSong(songName, songAuthor, lyrics);
+    }
     handleActivity(activity) {
         const state = this.playbackState;
         if (!activity) {
@@ -67,6 +68,8 @@ class DiscordPresenceUpdater {
             this.pendingSongId = activity.songId;
         }
         state.songProgress = Date.now() - activity.startTimestamp;
+        state.playbackRate = 1;
+        state.lastProgressUpdateAt = Date.now();
         state.isPlaying = true;
     }
     // Called on the same tick interval as PlaybackStateUpdater.update() so index.ts doesn't

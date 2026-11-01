@@ -15,46 +15,91 @@ const Autooffset_1 = require("./Autooffset");
 const Debug_1 = require("./Debug");
 const EmojiCache_1 = require("./EmojiCache");
 const TextStyle_1 = require("./TextStyle");
+const RICH_PRESENCE_SMALL_CAPS = {
+    a: "\u1D00", b: "\u0299", c: "\u1D04", d: "\u1D05", e: "\u1D07", f: "\uA730",
+    g: "\u0262", h: "\u029C", i: "\u026A", j: "\u1D0A", k: "\u1D0B", l: "\u029F",
+    m: "\u1D0D", n: "\u0274", o: "\u1D0F", p: "\u1D18", q: "q", r: "\u0280",
+    s: "s", t: "\u1D1B", u: "\u1D1C", v: "\u1D20", w: "\u1D21", x: "x",
+    y: "\u028F", z: "\u1D22"
+};
 class StatusChanger {
-    constructor(playbackState, gatewayStatusClient = null) {
+    constructor(playbackState, gatewayStatusClient = null, richPresenceClient = null) {
+        this.statusRequestPending = false;
         this.playbackState = playbackState;
         this.sentLines = [];
+        this.statusSentLines = [];
+        this.richPresenceSentLines = [];
         this.autooffset = new Autooffset_1.Autooffset();
         this.lastSentAt = 0;
         this.retryUntil = 0;
         this.lastRateLimitAt = 0;
         this.recentRateLimits = [];
+        this.restTransportActive = !Settings_1.Settings.gateway.enabled;
         this.successCount = 0;
         this.failCount = 0;
         this.lastStatusText = "";
+        this.lastStatusEmoji = "";
+        this.lastCommunityText = "";
+        this.lastCommunityEmoji = "";
+        this.lastCommunityOutputType = "status";
+        this.communityOutputListener = null;
+        this.lastNoLyricsKey = "";
         this.emojiRotationIndex = 0;
         this.emojiShuffledPool = [];
         this.emojiShuffledSignature = "";
         this.gatewayStatusClient = gatewayStatusClient;
+        this.richPresenceClient = richPresenceClient;
+        this.lastStandaloneLineText = "";
+        this.lastRichPresenceStandaloneLineText = "";
+        this.outputSongKey = "";
+        this.outputSongIndex = 0;
+        this.outputSongElapsedMs = 0;
+        this.outputSongLastObservedAt = Date.now();
+        this.outputSongQualified = false;
+        this.lastDeliveryRoute = "";
+        this.fontCycleSongKey = "";
+        this.fontCycleSongIndex = 0;
+        this.fontCycleRandomScope = "";
+        this.fontCycleRandomSignature = "";
+        this.fontCycleRandomSequence = [];
+    }
+    setCommunityOutputListener(listener) {
+        this.communityOutputListener = listener;
     }
     changeStatusRequest(text, token, emoji) {
         return __awaiter(this, void 0, void 0, function* () {
-            if (!text || !token)
-                return;
+            if (!text || !token || this.statusRequestPending)
+                return false;
             const now = Date.now();
             try {
                 emoji = this.resolveStatusEmoji(emoji);
+                this.lastStatusEmoji = emoji;
                 const { id: emojiId, name: emojiName } = this.parseEmoji(emoji);
                 Debug_1.Debug.write(`REQUEST: ${text} | emoji input: ${JSON.stringify(emoji)} | parsed: emoji_id=${emojiId} emoji_name=${emojiName}`);
                 if (Settings_1.Settings.gateway.enabled && this.gatewayStatusClient) {
                     const gatewayResult = this.gatewayStatusClient.setCustomStatus(text, emojiName, emojiId);
                     if (gatewayResult === true) {
+                        this.restTransportActive = false;
                         this.successCount++;
                         this.lastSentAt = Date.now();
                         this.lastStatusText = text;
                         this.autooffset.addValue(Date.now() - now);
                         Debug_1.Debug.write(`SUCCESS(GATEWAY): ${text}`);
-                        return;
+                        return true;
                     }
-                    Debug_1.Debug.write("[GatewayStatus] Gateway unavailable or waiting; falling back to REST");
+                    if (gatewayResult === "hold") {
+                        this.restTransportActive = false;
+                        this.lastStatusText = text;
+                        Debug_1.Debug.write(`[GatewayStatus] Latest status queued: "${text}"`);
+                        return true;
+                    }
+                    Debug_1.Debug.write("[GatewayStatus] Gateway unavailable; falling back to REST");
                 }
+                this.restTransportActive = true;
+                this.statusRequestPending = true;
                 const response = yield fetch("https://discord.com/api/v9/users/@me/settings", {
                     method: "PATCH",
+                    signal: AbortSignal.timeout(15000),
                     headers: {
                         "Content-Type": "application/json",
                         "Authorization": token
@@ -81,7 +126,7 @@ class StatusChanger {
                         this.registerRateLimit(body);
                     }
                     Debug_1.Debug.write(`FAIL: ${response.status}${body ? ` ${body}` : ""}`);
-                    return;
+                    return false;
                 }
                 this.successCount++;
                 this.lastSentAt = Date.now();
@@ -96,10 +141,74 @@ class StatusChanger {
                     returnedEmoji = body.slice(0, 200);
                 }
                 Debug_1.Debug.write(`SUCCESS: ${text} | discord returned: ${returnedEmoji}`);
+                return true;
             }
             catch (e) {
                 this.failCount++;
                 Debug_1.Debug.write(`CRASH: ${(e === null || e === void 0 ? void 0 : e.stack) || e}`);
+                return false;
+            }
+            finally {
+                this.statusRequestPending = false;
+            }
+        });
+    }
+    clearStatusRequest(token) {
+        return __awaiter(this, void 0, void 0, function* () {
+            if (!token)
+                return;
+            this.lastStatusText = "";
+            this.lastStatusEmoji = "";
+            const now = Date.now();
+            try {
+                if (Settings_1.Settings.gateway.enabled && this.gatewayStatusClient) {
+                    const gatewayResult = this.gatewayStatusClient.clearCustomStatus();
+                    if (gatewayResult === true) {
+                        this.restTransportActive = false;
+                        this.successCount++;
+                        this.lastSentAt = Date.now();
+                        this.lastStatusText = "None";
+                        this.autooffset.addValue(Date.now() - now);
+                        Debug_1.Debug.write("SUCCESS(GATEWAY CLEAR)");
+                        return;
+                    }
+                    if (gatewayResult === "hold") {
+                        this.restTransportActive = false;
+                        this.lastStatusText = "None";
+                        Debug_1.Debug.write("[GatewayStatus] Status clear queued");
+                        return;
+                    }
+                    Debug_1.Debug.write("[GatewayStatus] Gateway unavailable for clear; falling back to REST");
+                }
+                this.restTransportActive = true;
+                const response = yield fetch("https://discord.com/api/v9/users/@me/settings", {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": token
+                    },
+                    body: JSON.stringify({
+                        custom_status: null
+                    })
+                });
+                const body = yield response.text().catch(() => "");
+                if (!response.ok) {
+                    this.failCount++;
+                    if (response.status === 429) {
+                        this.registerRateLimit(body);
+                    }
+                    Debug_1.Debug.write(`CLEAR FAIL: ${response.status}${body ? ` ${body}` : ""}`);
+                    return;
+                }
+                this.successCount++;
+                this.lastSentAt = Date.now();
+                this.lastStatusText = "None";
+                this.autooffset.addValue(Date.now() - now);
+                Debug_1.Debug.write("SUCCESS(CLEAR)");
+            }
+            catch (e) {
+                this.failCount++;
+                Debug_1.Debug.write(`CLEAR CRASH: ${(e === null || e === void 0 ? void 0 : e.stack) || e}`);
             }
         });
     }
@@ -120,51 +229,62 @@ class StatusChanger {
         return { id: null, name: value };
     }
     registerRateLimit(body) {
+        this.lastStatusText = "";
         const now = Date.now();
         this.lastRateLimitAt = now;
         this.recentRateLimits.push(now);
         this.recentRateLimits = this.recentRateLimits.filter((time) => now - time <= 60000);
-        if (!Settings_1.Settings.timings.rateLimit.autoBackoff)
-            return;
-        let retryAfterMs = 30000;
+        let serverRetryAfterMs = 30000;
         if (body) {
             try {
                 const parsed = JSON.parse(body);
                 if (typeof parsed.retry_after === "number" && !isNaN(parsed.retry_after)) {
-                    retryAfterMs = Math.ceil(parsed.retry_after * 1000);
+                    serverRetryAfterMs = Math.ceil(parsed.retry_after * 1000);
                 }
             }
             catch (_a) {
-                retryAfterMs = 30000;
+                serverRetryAfterMs = 30000;
             }
         }
         // Discord's retry_after is the minimum you're legally allowed to wait - never go
         // below it. But the configured backoffDurationMs is a floor on top of that: if you
         // want a more conservative pause than Discord strictly requires, this is where it
         // kicks in (e.g. Discord says 5s, you've configured 60s, you get 60s).
-        const configuredMs = Math.max(0, Settings_1.Settings.timings.rateLimit.backoffDurationMs || 0);
-        retryAfterMs = Math.max(retryAfterMs, configuredMs);
+        const configuredMs = Settings_1.Settings.timings.rateLimit.autoBackoff
+            ? Math.max(0, Settings_1.Settings.timings.rateLimit.backoffDurationMs || 0)
+            : 0;
+        const retryAfterMs = Math.max(serverRetryAfterMs, configuredMs);
         this.retryUntil = Math.max(this.retryUntil, now + retryAfterMs);
     }
     changeStatus() {
-        var _a, _b;
-        var _c;
+        var _a, _b, _c, _d;
         this.autooffset.setLimit(Settings_1.Settings.timings.autooffset);
         const playbackState = this.playbackState;
+        this.observeOutputSong();
+        this.observeFontCycleSong();
+        if (Settings_1.Settings.pauseStatus.enabled) {
+            (_a = this.gatewayStatusClient) === null || _a === void 0 ? void 0 : _a.stopStatusFlash(false);
+            return;
+        }
         if (playbackState.needsLineReset) {
             this.sentLines = [];
+            this.statusSentLines = [];
+            this.richPresenceSentLines = [];
             this.emojiRotationIndex = 0;
+            this.lastStandaloneLineText = "";
+            this.lastRichPresenceStandaloneLineText = "";
             playbackState.needsLineReset = false;
         }
-        if (playbackState.ended || !playbackState.hasLyrics || !playbackState.isPlaying) {
-            (_a = this.gatewayStatusClient) === null || _a === void 0 ? void 0 : _a.stopStatusFlash(true);
+        if (playbackState.ended || !playbackState.isPlaying) {
+            (_b = this.gatewayStatusClient) === null || _b === void 0 ? void 0 : _b.stopStatusFlash(true);
             return;
         }
+        this.handleDeliveryRouteTransition(this.resolveDeliveryRoute());
         const lyrics = playbackState.lyrics;
-        if (!lyrics || !Array.isArray(lyrics.lines) || !lyrics.lines.length)
+        if (!playbackState.hasLyrics || !lyrics || !Array.isArray(lyrics.lines) || !lyrics.lines.length) {
+            this.handleNoLyrics();
             return;
-        if (!this.canSend())
-            return;
+        }
         const songProgress = playbackState.songProgress;
         const lines = lyrics.lines;
         const offset = this.getEffectiveOffset();
@@ -180,20 +300,460 @@ class StatusChanger {
                     continue;
                 if (this.sentLines.some((sentLine) => sentLine.time === line.time))
                     break;
-                const payload = this.buildStatusPayload(lines, i);
-                if (!payload)
+                const route = this.resolveDeliveryRoute();
+                const statusPayload = route === "status" || route === "both" ? this.buildStatusPayload(lines, i) : null;
+                const richPayload = route === "richPresence" || route === "both" ? this.buildRichPresencePayload(lines, i) : null;
+                playbackState.currentLine = line;
+                if (!statusPayload && !richPayload) {
+                    // Community follows the lyric timeline independently. A merged Discord
+                    // payload may have already consumed this line, but the unmerged community
+                    // view still needs to publish it at its own timestamp.
+                    this.updateCommunityOutput(null, null, this.lastCommunityEmoji || "\uD83C\uDFB6", route, null);
+                    this.markLines(this.sentLines, [line]);
                     break;
-                playbackState.currentLine = payload.lines[0] || line;
-                if (Settings_1.Settings.view.advanced.enabled) {
-                    void this.changeStatusRequest(this.parseStatusString(Settings_1.Settings.view.advanced.customStatus, payload.text), Settings_1.Settings.credentials.token, this.resolveEmoji());
                 }
-                else {
-                    void this.changeStatusRequest(this.getStatusString(payload.text, (_c = (_b = payload.lines[0]) === null || _b === void 0 ? void 0 : _b.time) !== null && _c !== void 0 ? _c : line.time), Settings_1.Settings.credentials.token, "🎶");
+                const privacy = this.getPrivacyDecision();
+                if (privacy.skip) {
+                    Debug_1.Debug.write(`PRIVACY SKIP: ${privacy.reason}`);
+                    this.updateCommunityOutput(privacy.statusText, null, privacy.emoji, route, null);
+                    this.markLines(this.sentLines, [line]);
+                    if (statusPayload)
+                        this.markLines(this.statusSentLines, statusPayload.lines);
+                    if (richPayload)
+                        this.markLines(this.richPresenceSentLines, richPayload.lines);
+                    break;
                 }
-                this.sentLines.push(...payload.lines.filter((mergedLine) => !this.sentLines.some((sentLine) => sentLine.time === mergedLine.time)));
+                const songRule = this.getCurrentSongRule();
+                const ruleTemplate = ((_c = songRule === null || songRule === void 0 ? void 0 : songRule.customTemplate) === null || _c === void 0 ? void 0 : _c.trim()) || "";
+                const ruleEmoji = ((_d = songRule === null || songRule === void 0 ? void 0 : songRule.customEmoji) === null || _d === void 0 ? void 0 : _d.trim()) || "";
+                const outputEmoji = privacy.active ? privacy.emoji : (ruleEmoji || (Settings_1.Settings.view.advanced.enabled ? this.resolveEmoji() : "🎶"));
+                if (richPayload && !richPayload.richPresenceWheel) {
+                    Object.assign(richPayload, this.fitMergedPayload(richPayload.lines, i, "richPresence", outputEmoji));
+                }
+                const statusRepeated = !!statusPayload && this.shouldSuppressRepeatedLine(statusPayload, "status");
+                const richRepeated = !!richPayload && this.shouldSuppressRepeatedLine(richPayload, "richPresence");
+                const statusText = statusPayload && !statusRepeated
+                    ? this.formatOutputText(statusPayload, privacy, ruleTemplate)
+                    : null;
+                const richText = richPayload && !richRepeated
+                    ? this.formatOutputText(richPayload, privacy, ruleTemplate)
+                    : null;
+                const richWheelPayload = richPayload
+                    && !privacy.active
+                    && !ruleTemplate
+                    ? richPayload
+                    : null;
+                const delivered = this.deliverOutput(statusText, richText, outputEmoji, route, richWheelPayload, statusPayload);
+                const statusHandled = statusRepeated || delivered.status;
+                const richHandled = richRepeated || delivered.richPresence;
+                if (statusRepeated)
+                    Debug_1.Debug.write(`REPEATED STATUS LINE SKIPPED: ${line.text.trim()}`);
+                if (richRepeated)
+                    Debug_1.Debug.write(`REPEATED RICH PRESENCE LINE SKIPPED: ${line.text.trim()}`);
+                if (statusPayload && statusHandled) {
+                    this.markLines(this.statusSentLines, statusPayload.lines);
+                    if (delivered.status)
+                        this.rememberStandaloneLine(statusPayload, "status");
+                }
+                if (richPayload && richHandled) {
+                    // Consume the complete displayed group. This makes merged Rich Presence
+                    // updates non-overlapping (1+2, then 3+4) instead of sending a new IPC
+                    // activity for sliding windows (1+2, then 2+3).
+                    this.markLines(this.richPresenceSentLines, richPayload.lines);
+                    if (delivered.richPresence)
+                        this.rememberStandaloneLine(richPayload, "richPresence");
+                }
+                if ((!statusPayload || statusHandled) && (!richPayload || richHandled))
+                    this.markLines(this.sentLines, [line]);
                 break;
             }
         }
+    }
+    shouldSuppressRepeatedLine(payload, output) {
+        var _a;
+        const normalized = String(((_a = payload.lines[0]) === null || _a === void 0 ? void 0 : _a.text) || "").replace(/\s+/g, " ").trim();
+        if (!Settings_1.Settings.statusOutput.suppressRepeatingLines || this.isMergingForOutput(output) || payload.lines.length !== 1)
+            return false;
+        const previous = output === "richPresence"
+            ? this.lastRichPresenceStandaloneLineText
+            : this.lastStandaloneLineText;
+        return !!normalized && normalized === previous;
+    }
+    rememberStandaloneLine(payload, output) {
+        var _a;
+        const value = !this.isMergingForOutput(output) && payload.lines.length === 1
+            ? String(((_a = payload.lines[0]) === null || _a === void 0 ? void 0 : _a.text) || "").replace(/\s+/g, " ").trim()
+            : "";
+        if (output === "richPresence")
+            this.lastRichPresenceStandaloneLineText = value;
+        else
+            this.lastStandaloneLineText = value;
+    }
+    isMergingForOutput(output) {
+        var _a;
+        if (output === "richPresence") {
+            if (["pair", "wheel"].includes(Settings_1.Settings.statusOutput.richPresenceDisplayMode))
+                return true;
+            return !!Settings_1.Settings.statusOutput.richPresenceMerge
+                && Math.max(1, Number(Settings_1.Settings.statusOutput.richPresenceMergeLineCount) || 1) > 1;
+        }
+        const rateLimit = Settings_1.Settings.timings.rateLimit;
+        return !!((_a = rateLimit.smartMerge) === null || _a === void 0 ? void 0 : _a.enabled)
+            || !!(rateLimit.enabled && rateLimit.mergeLines && Math.max(1, rateLimit.mergeLineCount || 1) > 1);
+    }
+    hasActiveMergedOutput() {
+        const mode = this.getOutputMode();
+        if (mode === "both") {
+            return this.isMergingForOutput("status") || this.isMergingForOutput("richPresence");
+        }
+        if (mode === "richPresence")
+            return this.isMergingForOutput("richPresence");
+        if (mode === "alternate") {
+            return this.isMergingForOutput(this.resolveDeliveryRoute() === "richPresence" ? "richPresence" : "status");
+        }
+        return this.isMergingForOutput("status");
+    }
+    formatOutputText(payload, privacy, ruleTemplate, maxLength = 128) {
+        var _a;
+        if (privacy.active)
+            return this.smartTruncate(privacy.statusText, maxLength);
+        if (ruleTemplate)
+            return this.parseStatusString(ruleTemplate, payload.text, maxLength);
+        if (Settings_1.Settings.view.advanced.enabled)
+            return this.parseStatusString(Settings_1.Settings.view.advanced.customStatus, payload.text, maxLength);
+        return this.getStatusString(payload.text, ((_a = payload.lines[0]) === null || _a === void 0 ? void 0 : _a.time) || 0, maxLength);
+    }
+    markLines(target, lines) {
+        target.push(...lines.filter((line) => !target.some((existing) => existing.time === line.time)));
+    }
+    deliverOutput(statusText, richText, emoji, route, richPayload = null, statusPayload = null) {
+        var _a;
+        const applicationId = Settings_1.Settings.statusOutput.richPresenceApplicationId;
+        const delivered = { status: false, richPresence: false };
+        this.updateCommunityOutput(statusText, richText, emoji, route, richPayload);
+        this.handleDeliveryRouteTransition(route);
+        if (statusText && (route === "status" || route === "both") && this.canSend()) {
+            this.sendTrackedStatus(statusText, emoji, statusPayload, "status");
+            delivered.status = true;
+        }
+        if (richText && (route === "richPresence" || route === "both")) {
+            const richState = [this.playbackState.songName, this.playbackState.songAuthor].filter(Boolean).join(" - ");
+            const wheel = richPayload === null || richPayload === void 0 ? void 0 : richPayload.richPresenceWheel;
+            const lyricPair = wheel ? this.formatRichPresenceLyricPair(wheel, emoji) : null;
+            const media = this.getRichPresenceMediaLink();
+            const richDelivered = !!((_a = this.richPresenceClient) === null || _a === void 0 ? void 0 : _a.setActivity(applicationId, {
+                name: "dihlyrics",
+                details: lyricPair
+                    ? lyricPair.details
+                    : this.smartTruncate(this.getRichPresenceText(richText, emoji)),
+                state: lyricPair
+                    ? lyricPair.state
+                    : (richState ? this.smartTruncate(richState) : undefined),
+                details_url: media === null || media === void 0 ? void 0 : media.url,
+                state_url: media === null || media === void 0 ? void 0 : media.url,
+                buttons: media ? [media] : undefined,
+                timestamps: this.getRichPresenceTimestamps(),
+                assets: this.getRichPresenceAssets(),
+                instance: false
+            }));
+            delivered.richPresence = richDelivered;
+            if (!richDelivered && route === "richPresence" && this.canSend()) {
+                Debug_1.Debug.write("[RichPresence] No valid application ID; falling back to custom status for this line");
+                this.sendTrackedStatus(richText, emoji, richPayload, "richPresence");
+                delivered.richPresence = true;
+            }
+        }
+        return delivered;
+    }
+    sendTrackedStatus(text, emoji, payload, output) {
+        const lyricSession = this.playbackState.lyrics;
+        void this.changeStatusRequest(text, Settings_1.Settings.credentials.token, emoji).then(ok => {
+            if (ok || !payload || lyricSession !== this.playbackState.lyrics)
+                return;
+            const failedTimes = new Set(payload.lines.map(line => line.time));
+            this.sentLines = this.sentLines.filter(line => !failedTimes.has(line.time));
+            if (output === "status") {
+                this.statusSentLines = this.statusSentLines.filter(line => !failedTimes.has(line.time));
+                this.lastStandaloneLineText = "";
+            }
+            else {
+                this.richPresenceSentLines = this.richPresenceSentLines.filter(line => !failedTimes.has(line.time));
+                this.lastRichPresenceStandaloneLineText = "";
+            }
+            // Retry the current line, not a backlog, without a tight failure loop.
+            this.retryUntil = Math.max(this.retryUntil, Date.now() + 1000);
+        });
+    }
+    updateCommunityOutput(statusText, richText, emoji, route, richPayload) {
+        var _a, _b;
+        let displayText = "";
+        let displayEmoji = emoji;
+        const privacy = this.getPrivacyDecision();
+        if (privacy.active) {
+            displayText = privacy.statusText || Settings_1.Settings.privacy.privateStatusText || "Listening privately";
+            displayEmoji = privacy.emoji;
+        }
+        else if (Settings_1.Settings.communityProfiles.mirrorOutputSettings !== false) {
+            if (route === "richPresence") {
+                displayText = this.getCommunityRichPresenceText(richPayload, richText);
+            }
+            else {
+                displayText = statusText || this.getCommunityRichPresenceText(richPayload, richText);
+            }
+        }
+        else {
+            const currentLine = String(((_a = this.playbackState.currentLine) === null || _a === void 0 ? void 0 : _a.text) || "").trim();
+            displayText = currentLine
+                ? (0, TextStyle_1.applyFontStyle)(this.smartTruncate(currentLine), this.resolveFontStyle(this.getCurrentLineIndex()))
+                : (statusText || richText || "");
+        }
+        displayText = String(displayText || "").trim();
+        if (!displayText)
+            return;
+        const outputType = route === "richPresence"
+            ? "richPresence"
+            : (route === "both" ? "both" : "status");
+        const resolvedEmoji = this.resolveStatusEmoji(displayEmoji);
+        const changed = displayText !== this.lastCommunityText
+            || resolvedEmoji !== this.lastCommunityEmoji
+            || outputType !== this.lastCommunityOutputType;
+        this.lastCommunityText = displayText;
+        this.lastCommunityEmoji = resolvedEmoji;
+        this.lastCommunityOutputType = outputType;
+        if (changed)
+            (_b = this.communityOutputListener) === null || _b === void 0 ? void 0 : _b.call(this);
+    }
+    getCommunityRichPresenceText(payload, fallback) {
+        const wheel = payload === null || payload === void 0 ? void 0 : payload.richPresenceWheel;
+        if (!wheel)
+            return fallback || "";
+        const current = this.formatRichPresenceCurrentLine(wheel.current);
+        const outerSource = wheel.next || wheel.previous;
+        const outer = outerSource ? this.formatRichPresenceOuterLine(outerSource) : "";
+        return [current, outer].filter(Boolean).join("\n");
+    }
+    getOutputMode() {
+        const videoMode = Settings_1.Settings.statusOutput.youtubeVideoMode;
+        if ((this.playbackState.contentType || "").toLowerCase() === "youtube"
+            && ["status", "richPresence", "both", "alternate"].includes(videoMode))
+            return videoMode;
+        return Settings_1.Settings.statusOutput.mode || "status";
+    }
+    resolveDeliveryRoute() {
+        const mode = this.getOutputMode();
+        if (mode === "richPresence" || mode === "both")
+            return mode;
+        if (mode !== "alternate")
+            return "status";
+        const statusCount = Math.max(1, Number(Settings_1.Settings.statusOutput.statusSongCount) || 1);
+        const richCount = Math.max(1, Number(Settings_1.Settings.statusOutput.richPresenceSongCount) || 1);
+        const position = this.outputSongIndex % (statusCount + richCount);
+        const startsWithRich = Settings_1.Settings.statusOutput.alternateStartsWith === "richPresence";
+        if (startsWithRich)
+            return position < richCount ? "richPresence" : "status";
+        return position < statusCount ? "status" : "richPresence";
+    }
+    observeOutputSong(now = Date.now()) {
+        const songKey = this.playbackState.songId
+            || StatusChanger.songOffsetKey(this.playbackState.songName, this.playbackState.songAuthor);
+        if (this.getOutputMode() !== "alternate") {
+            // Preserve completed rotation progress when the panel briefly sends another
+            // output mode or the user checks a different mode and switches back. Reset only
+            // the in-progress listen so time spent outside alternate mode is never counted.
+            this.outputSongKey = songKey;
+            this.outputSongElapsedMs = 0;
+            this.outputSongLastObservedAt = now;
+            this.outputSongQualified = false;
+            return;
+        }
+        if (!songKey) {
+            this.outputSongLastObservedAt = now;
+            return;
+        }
+        if (songKey !== this.outputSongKey) {
+            if (this.outputSongKey) {
+                if (this.outputSongQualified) {
+                    this.outputSongIndex++;
+                    Debug_1.Debug.write(`[RichPresence] Counted completed listen (${this.outputSongIndex}); advancing the output rotation.`);
+                }
+                else {
+                    Debug_1.Debug.write(`[RichPresence] Skipped short listen (${Math.floor(this.outputSongElapsedMs / 1000)}s); keeping the current output slot.`);
+                }
+            }
+            this.outputSongKey = songKey;
+            this.outputSongElapsedMs = 0;
+            this.outputSongLastObservedAt = now;
+            this.outputSongQualified = false;
+            return;
+        }
+        const elapsedSinceLastObservation = Math.max(0, Math.min(5000, now - this.outputSongLastObservedAt));
+        this.outputSongLastObservedAt = now;
+        if (this.outputSongQualified || !this.playbackState.isPlaying || Settings_1.Settings.pauseStatus.enabled)
+            return;
+        this.outputSongElapsedMs += elapsedSinceLastObservation;
+        if (this.outputSongElapsedMs >= 60000) {
+            this.outputSongQualified = true;
+            Debug_1.Debug.write("[RichPresence] Current song reached one minute and will count when the next song begins.");
+        }
+    }
+    observeFontCycleSong() {
+        const cycle = Settings_1.Settings.view.advanced.fontCycle;
+        if (!(cycle === null || cycle === void 0 ? void 0 : cycle.enabled)) {
+            this.fontCycleSongKey = "";
+            this.fontCycleSongIndex = 0;
+            this.fontCycleRandomScope = "";
+            this.fontCycleRandomSignature = "";
+            this.fontCycleRandomSequence = [];
+            return;
+        }
+        const songKey = this.playbackState.songId
+            || StatusChanger.songOffsetKey(this.playbackState.songName, this.playbackState.songAuthor);
+        if (!songKey || songKey === this.fontCycleSongKey)
+            return;
+        if (this.fontCycleSongKey)
+            this.fontCycleSongIndex++;
+        this.fontCycleSongKey = songKey;
+    }
+    resolveFontStyle(lineIndex = 0) {
+        const advanced = Settings_1.Settings.view.advanced;
+        const cycle = advanced.fontCycle;
+        const mergeConstrained = this.hasActiveMergedOutput();
+        const compatible = (style) => (0, TextStyle_1.isFontStyle)(style)
+            && (!mergeConstrained || (0, TextStyle_1.isMergeSafeFontStyle)(style));
+        const fallback = compatible(advanced.fontStyle) ? advanced.fontStyle : "none";
+        if (!(cycle === null || cycle === void 0 ? void 0 : cycle.enabled))
+            return fallback;
+        const enabled = Array.isArray(cycle.order)
+            ? cycle.order.filter((style) => { var _a; return ((_a = cycle.enabledStyles) === null || _a === void 0 ? void 0 : _a.includes(style)) && compatible(style); })
+            : [];
+        if (!enabled.length)
+            return fallback;
+        let cycleIndex = this.fontCycleSongIndex;
+        if (cycle.mode === "line")
+            cycleIndex = Math.max(0, lineIndex);
+        if (cycle.mode === "lines") {
+            const interval = Math.max(2, Math.round(Number(cycle.everyLines) || 3));
+            cycleIndex = Math.floor(Math.max(0, lineIndex) / interval);
+        }
+        if (!cycle.randomize)
+            return enabled[cycleIndex % enabled.length];
+        const scope = cycle.mode === "song" ? "songs" : `${cycle.mode}:${this.fontCycleSongKey}`;
+        const signature = enabled.join("\u0000");
+        if (scope !== this.fontCycleRandomScope || signature !== this.fontCycleRandomSignature) {
+            this.fontCycleRandomScope = scope;
+            this.fontCycleRandomSignature = signature;
+            this.fontCycleRandomSequence = [];
+        }
+        while (this.fontCycleRandomSequence.length <= cycleIndex) {
+            const previous = this.fontCycleRandomSequence[this.fontCycleRandomSequence.length - 1];
+            const candidates = enabled.length > 1
+                ? enabled.filter((style) => style !== previous)
+                : enabled;
+            const selected = candidates[Math.floor(Math.random() * candidates.length)];
+            this.fontCycleRandomSequence.push(selected);
+        }
+        return this.fontCycleRandomSequence[cycleIndex];
+    }
+    getCurrentFontStyle() {
+        return this.resolveFontStyle(this.getCurrentLineIndex());
+    }
+    getCurrentLineIndex() {
+        var _a, _b;
+        const lines = ((_a = this.playbackState.lyrics) === null || _a === void 0 ? void 0 : _a.lines) || [];
+        const currentTime = (_b = this.playbackState.currentLine) === null || _b === void 0 ? void 0 : _b.time;
+        const index = lines.findIndex((line) => line.time === currentTime);
+        return Math.max(0, index);
+    }
+    handleDeliveryRouteTransition(route) {
+        var _a;
+        if (route === this.lastDeliveryRoute)
+            return;
+        this.sentLines = [];
+        this.statusSentLines = [];
+        this.richPresenceSentLines = [];
+        this.lastStandaloneLineText = "";
+        this.lastRichPresenceStandaloneLineText = "";
+        this.lastNoLyricsKey = "";
+        if (this.getOutputMode() === "alternate") {
+            Debug_1.Debug.write(`[RichPresence] Alternating output is now using ${route === "richPresence" ? "Rich Presence" : "custom status"}.`);
+        }
+        if (route === "status") {
+            (_a = this.richPresenceClient) === null || _a === void 0 ? void 0 : _a.clear(Settings_1.Settings.statusOutput.richPresenceApplicationId);
+        }
+        else if (route === "richPresence" && ["status", "both"].includes(this.lastDeliveryRoute) && this.canSend()) {
+            void this.clearStatusRequest(Settings_1.Settings.credentials.token);
+        }
+        this.lastDeliveryRoute = route;
+    }
+    getRichPresenceText(text, emoji) {
+        const parsedEmoji = this.parseEmoji(this.resolveStatusEmoji(emoji));
+        const prefix = parsedEmoji.id ? "" : parsedEmoji.name.trim();
+        return [prefix, text].filter(Boolean).join(" ");
+    }
+    formatRichPresenceCurrentLine(text) {
+        return (0, TextStyle_1.applyFontStyle)(this.smartTruncate(String(text || ""), 38), "bold");
+    }
+    formatRichPresenceOuterLine(text, maxLength = 72) {
+        const normalized = this.smartTruncate(String(text || ""), maxLength).toLowerCase();
+        if (!normalized)
+            return "\u200B";
+        return [...normalized].map((character) => RICH_PRESENCE_SMALL_CAPS[character] || character).join("");
+    }
+    formatRichPresenceLyricPair(wheel, emoji) {
+        const currentLine = this.getRichPresenceText(this.formatRichPresenceCurrentLine(wheel.current), emoji);
+        if (wheel.next) {
+            return {
+                details: currentLine,
+                state: this.formatRichPresenceOuterLine(wheel.next)
+            };
+        }
+        return {
+            details: this.formatRichPresenceOuterLine(wheel.previous),
+            state: currentLine
+        };
+    }
+    getRichPresenceMediaLink() {
+        if (this.getPrivacyDecision().active)
+            return undefined;
+        const id = String(this.playbackState.songId || "").trim();
+        const type = String(this.playbackState.contentType || "").toLowerCase();
+        if (["youtube", "youtubemusic"].includes(type)) {
+            if (!/^[A-Za-z0-9_-]{11}$/.test(id))
+                return undefined;
+            return {
+                label: type === "youtube" ? "Watch video" : "Open song",
+                url: `https://${type === "youtube" ? "www" : "music"}.youtube.com/watch?v=${id}`
+            };
+        }
+        const spotifyId = id.replace(/^spotify:(track|episode):/, "");
+        if (!/^[A-Za-z0-9]{22}$/.test(spotifyId))
+            return undefined;
+        const kind = type === "episode" || id.startsWith("spotify:episode:") ? "episode" : "track";
+        return { label: kind === "episode" ? "Open episode" : "Open song", url: `https://open.spotify.com/${kind}/${spotifyId}` };
+    }
+    getRichPresenceAssets() {
+        var _a;
+        if (!Settings_1.Settings.statusOutput.richPresenceAlbumArt)
+            return undefined;
+        const imageUrl = String(this.playbackState.albumArtUrl || "").trim();
+        if (!/^https?:\/\//i.test(imageUrl))
+            return undefined;
+        return {
+            large_image: imageUrl,
+            large_url: (_a = this.getRichPresenceMediaLink()) === null || _a === void 0 ? void 0 : _a.url,
+            large_text: [this.playbackState.songName, this.playbackState.songAuthor].filter(Boolean).join(" - ")
+                || this.playbackState.albumName
+                || undefined
+        };
+    }
+    getRichPresenceTimestamps() {
+        const state = this.playbackState;
+        if (!state.songDuration)
+            return undefined;
+        const rate = Math.max(0.25, state.playbackRate || 1);
+        const start = Date.now() - Math.max(0, state.songProgress) / rate;
+        const end = start + Math.max(0, state.songDuration) / rate;
+        return { start: Math.round(start), end: Math.round(end) };
     }
     resolveEmoji() {
         const rotation = Settings_1.Settings.view.advanced.emojiRotation;
@@ -232,6 +792,55 @@ class StatusChanger {
             return Settings_1.Settings.statusEmojis.noLyrics || Settings_1.Settings.statusEmojis.fallback || defaultEmoji;
         return Settings_1.Settings.statusEmojis.playing || Settings_1.Settings.statusEmojis.fallback || defaultEmoji;
     }
+    handleNoLyrics() {
+        var _a, _b;
+        const state = this.playbackState;
+        const mode = Settings_1.Settings.noLyricsBehavior.mode || "none";
+        (_a = this.gatewayStatusClient) === null || _a === void 0 ? void 0 : _a.stopStatusFlash(true);
+        if (mode === "none")
+            return;
+        if (!state.songName)
+            return;
+        const key = `${StatusChanger.songOffsetKey(state.songName, state.songAuthor)}::${mode}::${Settings_1.Settings.noLyricsBehavior.customStatus || ""}`;
+        if (this.lastNoLyricsKey === key)
+            return;
+        if (mode === "clear") {
+            void this.clearStatusRequest(Settings_1.Settings.credentials.token);
+            (_b = this.richPresenceClient) === null || _b === void 0 ? void 0 : _b.clear(Settings_1.Settings.statusOutput.richPresenceApplicationId);
+            this.lastNoLyricsKey = key;
+            return;
+        }
+        const text = this.getNoLyricsStatusText(mode);
+        if (!text)
+            return;
+        const route = this.resolveDeliveryRoute();
+        const formattedText = (0, TextStyle_1.applyFontStyle)(this.smartTruncate(text), this.resolveFontStyle(0));
+        this.deliverOutput(route === "status" || route === "both" ? formattedText : null, route === "richPresence" || route === "both" ? formattedText : null, this.resolveStatusEmoji(Settings_1.Settings.statusEmojis.noLyrics || Settings_1.Settings.statusEmojis.fallback || "🔍"), route);
+        this.lastNoLyricsKey = key;
+    }
+    getNoLyricsStatusText(mode) {
+        const state = this.playbackState;
+        const songName = state.songName || "";
+        const songAuthor = state.songAuthor || "";
+        if (mode === "song")
+            return songName;
+        if (mode === "artistSong")
+            return [songAuthor, songName].filter(Boolean).join(" - ");
+        if (mode === "custom")
+            return this.parseNoLyricsTemplate(Settings_1.Settings.noLyricsBehavior.customStatus || "");
+        return "";
+    }
+    parseNoLyricsTemplate(template) {
+        const songName = this.playbackState.songName || "";
+        const songAuthor = this.playbackState.songAuthor || "";
+        const albumName = this.playbackState.albumName || "";
+        return (template || "")
+            .replace(/\{song_name\}/g, songName)
+            .replace(/\{song_author\}/g, songAuthor)
+            .replace(/\{artist\}/g, songAuthor)
+            .replace(/\{album\}/g, albumName)
+            .replace(/\{lyrics\}/g, "");
+    }
     getSongOffset() {
         if (!Settings_1.Settings.songOffsets.enabled || !Array.isArray(Settings_1.Settings.songOffsets.entries))
             return 0;
@@ -239,9 +848,89 @@ class StatusChanger {
         const entry = Settings_1.Settings.songOffsets.entries.find((candidate) => candidate.key === key);
         return entry ? Number(entry.offsetMs) || 0 : 0;
     }
+    getCurrentSongRule() {
+        if (!Settings_1.Settings.songRules.enabled || !Array.isArray(Settings_1.Settings.songRules.entries))
+            return null;
+        const key = StatusChanger.songOffsetKey(this.playbackState.songName, this.playbackState.songAuthor);
+        const entry = Settings_1.Settings.songRules.entries.find((candidate) => candidate.key === key);
+        return entry || null;
+    }
+    getPrivacyDecision() {
+        const songRule = this.getCurrentSongRule();
+        if ((songRule === null || songRule === void 0 ? void 0 : songRule.action) === "skip") {
+            return {
+                active: true,
+                skip: true,
+                reason: "per-song rule",
+                statusText: "",
+                emoji: Settings_1.Settings.privacy.privateEmoji || "🔒"
+            };
+        }
+        if ((songRule === null || songRule === void 0 ? void 0 : songRule.action) === "private") {
+            return {
+                active: true,
+                skip: false,
+                reason: "per-song rule",
+                statusText: Settings_1.Settings.privacy.privateStatusText || "Listening privately",
+                emoji: songRule.customEmoji || Settings_1.Settings.privacy.privateEmoji || "🔒"
+            };
+        }
+        if (!Settings_1.Settings.privacy.enabled) {
+            return {
+                active: false,
+                skip: false,
+                reason: "",
+                statusText: "",
+                emoji: Settings_1.Settings.privacy.privateEmoji || "🔒"
+            };
+        }
+        const reason = this.getPrivacyReason();
+        if (!reason) {
+            return {
+                active: false,
+                skip: false,
+                reason: "",
+                statusText: "",
+                emoji: Settings_1.Settings.privacy.privateEmoji || "🔒"
+            };
+        }
+        return {
+            active: true,
+            skip: Settings_1.Settings.privacy.mode === "skip",
+            reason,
+            statusText: Settings_1.Settings.privacy.privateStatusText || "Listening privately",
+            emoji: Settings_1.Settings.privacy.privateEmoji || "🔒"
+        };
+    }
+    getPrivacyReason() {
+        const state = this.playbackState;
+        const blockedArtists = this.splitPrivacyList(Settings_1.Settings.privacy.blockedArtists);
+        const blockedWords = this.splitPrivacyList(Settings_1.Settings.privacy.blockedWords);
+        const haystack = `${state.songName} ${state.songAuthor} ${state.albumName}`.toLowerCase();
+        if (Settings_1.Settings.privacy.hideExplicit && state.explicit)
+            return "explicit track";
+        if (Settings_1.Settings.privacy.hidePodcasts && ["episode", "show", "podcast"].includes((state.contentType || "").toLowerCase()))
+            return "podcast/episode";
+        if (blockedArtists.some((artist) => (state.songAuthor || "").toLowerCase().includes(artist)))
+            return "blocked artist";
+        if (blockedWords.some((word) => haystack.includes(word)))
+            return "blocked word";
+        return "";
+    }
+    splitPrivacyList(value) {
+        return String(value || "")
+            .split(/[,\n]/g)
+            .map((item) => item.trim().toLowerCase())
+            .filter(Boolean);
+    }
     getEffectiveOffset() {
-        const manualOffset = Number(Settings_1.Settings.timings.sendTimeOffset) || 0;
-        const autoOffset = Settings_1.Settings.timings.enableAutooffset ? this.autooffset.getAverageValue() + 100 : 0;
+        var _a;
+        const manualOffset = (this.playbackState.contentType || "").toLowerCase() === "youtube"
+            ? Number((_a = Settings_1.Settings.youtube) === null || _a === void 0 ? void 0 : _a.sendTimeOffset) || 0
+            : Number(Settings_1.Settings.timings.sendTimeOffset) || 0;
+        const autoOffset = Settings_1.Settings.timings.enableAutooffset && this.autooffset.limit > 0
+            ? this.autooffset.getAverageValue() + 100
+            : 0;
         return manualOffset + autoOffset + this.getSongOffset();
     }
     static songOffsetKey(songName, artist) {
@@ -254,9 +943,51 @@ class StatusChanger {
         }
         return array;
     }
+    buildRichPresencePayload(lines, startIndex) {
+        var _a, _b, _c;
+        const current = lines[startIndex];
+        if (!current || !current.text)
+            return null;
+        if (this.richPresenceSentLines.some((sentLine) => sentLine.time === current.time))
+            return null;
+        if (["pair", "wheel"].includes(Settings_1.Settings.statusOutput.richPresenceDisplayMode)) {
+            const upcoming = lines[startIndex + 1];
+            const payloadLines = [current];
+            const includeUpcoming = !!(upcoming === null || upcoming === void 0 ? void 0 : upcoming.text)
+                && !this.richPresenceSentLines.some((sentLine) => sentLine.time === upcoming.time);
+            if (includeUpcoming)
+                payloadLines.push(upcoming);
+            return {
+                text: (0, TextStyle_1.applyFontStyle)(this.smartTruncate(current.text.trim()), this.resolveFontStyle(startIndex)),
+                lines: payloadLines,
+                richPresenceWheel: {
+                    previous: ((_b = (_a = lines[startIndex - 1]) === null || _a === void 0 ? void 0 : _a.text) === null || _b === void 0 ? void 0 : _b.trim()) || "",
+                    current: current.text.trim(),
+                    next: includeUpcoming ? ((_c = upcoming === null || upcoming === void 0 ? void 0 : upcoming.text) === null || _c === void 0 ? void 0 : _c.trim()) || "" : ""
+                }
+            };
+        }
+        const mergeCount = Settings_1.Settings.statusOutput.richPresenceMerge
+            ? Math.max(1, Number(Settings_1.Settings.statusOutput.richPresenceMergeLineCount) || 1)
+            : 1;
+        const payloadLines = [];
+        for (let offset = 0; offset < mergeCount; offset++) {
+            const mergedLine = lines[startIndex + offset];
+            if (!mergedLine || !mergedLine.text)
+                continue;
+            if (this.richPresenceSentLines.some((sentLine) => sentLine.time === mergedLine.time))
+                continue;
+            payloadLines.push(mergedLine);
+        }
+        if (!payloadLines.length)
+            return null;
+        return this.fitMergedPayload(payloadLines, startIndex);
+    }
     buildStatusPayload(lines, startIndex) {
         const current = lines[startIndex];
         if (!current || !current.text)
+            return null;
+        if (this.statusSentLines.some((sentLine) => sentLine.time === current.time))
             return null;
         const rateLimitSettings = Settings_1.Settings.timings.rateLimit;
         const smartMergeEnabled = !!(rateLimitSettings.smartMerge && rateLimitSettings.smartMerge.enabled);
@@ -274,23 +1005,33 @@ class StatusChanger {
                 const mergedLine = lines[startIndex + offset];
                 if (!mergedLine || !mergedLine.text)
                     continue;
-                if (this.sentLines.some((sentLine) => sentLine.time === mergedLine.time))
+                if (this.statusSentLines.some((sentLine) => sentLine.time === mergedLine.time))
                     continue;
                 payloadLines.push(mergedLine);
             }
         }
         if (!payloadLines.length)
             return null;
-        const combinedText = payloadLines.map((line) => line.text.trim()).filter(Boolean).join(" / ");
-        const truncatedText = this.smartTruncate(combinedText);
-        const finalText = (0, TextStyle_1.applyFontStyle)(truncatedText, Settings_1.Settings.view.advanced.fontStyle);
-        if (smartMergeEnabled && truncatedText.length < combinedText.length) {
-            Debug_1.Debug.write(`SMART MERGE TRUNCATED: ${combinedText.length} chars -> ${truncatedText.length} chars (Discord's 128-char status limit cut it short)`);
+        return this.fitMergedPayload(payloadLines, startIndex);
+    }
+    fitMergedPayload(lines, startIndex, output = "status", emoji = "") {
+        var _a, _b;
+        const selected = [...lines];
+        const font = this.resolveFontStyle(startIndex);
+        const privacy = this.getPrivacyDecision();
+        const template = ((_b = (_a = this.getCurrentSongRule()) === null || _a === void 0 ? void 0 : _a.customTemplate) === null || _b === void 0 ? void 0 : _b.trim()) || "";
+        let text = "";
+        while (selected.length) {
+            text = (0, TextStyle_1.applyFontStyle)(selected.map(line => line.text.trim()).filter(Boolean).join(" / "), font);
+            let formatted = this.formatOutputText({ text, lines: selected }, privacy, template, Number.MAX_SAFE_INTEGER);
+            if (output === "richPresence")
+                formatted = this.getRichPresenceText(formatted, emoji);
+            if (formatted.length <= 128 || selected.length === 1)
+                break;
+            selected.pop();
         }
-        return {
-            text: finalText,
-            lines: payloadLines
-        };
+        // Future lines that did not fit remain eligible at their own timestamps.
+        return { text, lines: selected };
     }
     static countWords(text) {
         return text.trim().split(/\s+/).filter(Boolean).length;
@@ -315,7 +1056,7 @@ class StatusChanger {
             const line = lines[startIndex + offset];
             if (!line || !line.text)
                 break;
-            if (this.sentLines.some((sentLine) => sentLine.time === line.time)) {
+            if (this.statusSentLines.some((sentLine) => sentLine.time === line.time)) {
                 if (payloadLines.length)
                     break;
                 continue;
@@ -337,8 +1078,17 @@ class StatusChanger {
         return payloadLines;
     }
     canSend() {
+        if (this.statusRequestPending)
+            return false;
         const now = Date.now();
         const rateLimitSettings = Settings_1.Settings.timings.rateLimit;
+        // Gateway mode has its own latest-wins queue and presence-rate accounting.
+        // Let every new lyric reach that queue instead of applying REST backoff here.
+        if (Settings_1.Settings.gateway.enabled && this.gatewayStatusClient) {
+            const gatewayState = this.gatewayStatusClient.getDebugState();
+            if (gatewayState.connected || !this.restTransportActive)
+                return true;
+        }
         if (!rateLimitSettings.enabled)
             return true;
         if (this.retryUntil > now)
@@ -349,28 +1099,40 @@ class StatusChanger {
         return true;
     }
     songChanged() {
+        var _a;
         this.sentLines = [];
+        this.statusSentLines = [];
+        this.richPresenceSentLines = [];
         this.lastStatusText = "";
+        this.lastStatusEmoji = "";
+        this.lastCommunityText = "";
+        this.lastCommunityEmoji = "";
+        this.lastCommunityOutputType = "status";
+        this.lastNoLyricsKey = "";
+        this.lastStandaloneLineText = "";
+        this.lastRichPresenceStandaloneLineText = "";
+        (_a = this.communityOutputListener) === null || _a === void 0 ? void 0 : _a.call(this);
     }
     formatSeconds(s) {
         return (s - (s %= 60)) / 60 + (9 < s ? ':' : ':0') + s;
     }
-    getStatusString(textOrLine, time) {
+    getStatusString(textOrLine, time, maxLength = 128) {
         const lineText = typeof textOrLine === "string" ? textOrLine : (textOrLine === null || textOrLine === void 0 ? void 0 : textOrLine.text) || "";
         const lineTime = typeof textOrLine === "string" ? (time || 0) : (textOrLine === null || textOrLine === void 0 ? void 0 : textOrLine.time) || 0;
         const status = `${Settings_1.Settings.view.timestamp ? `[${this.formatSeconds(+(lineTime / 1000).toFixed(0))}] ` : ""}${Settings_1.Settings.view.label ? "Song lyrics - " : ""}${lineText.replace(/♪/g, "🎶")}`;
-        return this.smartTruncate(status);
+        return this.smartTruncate(status, maxLength);
     }
     smartTruncate(text, maxLength = 128) {
         const normalized = (text || "").replace(/\s+/g, " ").trim();
-        if (normalized.length <= maxLength)
+        const characters = [...normalized];
+        if (characters.length <= maxLength)
             return normalized;
-        const hardSlice = normalized.slice(0, Math.max(1, maxLength - 1)).trim();
+        const hardSlice = characters.slice(0, Math.max(1, maxLength - 1)).join("").trim();
         const lastSpace = hardSlice.lastIndexOf(" ");
         const safeSlice = lastSpace > 24 ? hardSlice.slice(0, lastSpace).trim() : hardSlice;
         return `${safeSlice}…`;
     }
-    parseStatusString(status, lyricsOverride) {
+    parseStatusString(status, lyricsOverride, maxLength = 128) {
         const currentLine = this.playbackState.currentLine;
         const lineText = lyricsOverride || (currentLine === null || currentLine === void 0 ? void 0 : currentLine.text) || "";
         const lineTime = (currentLine === null || currentLine === void 0 ? void 0 : currentLine.time) || 0;
@@ -394,23 +1156,45 @@ class StatusChanger {
             .replace("{song_author}", songAuthor)
             .replace("{song_author_upper}", songAuthor.toUpperCase())
             .replace("{song_author_lower}", songAuthor.toLowerCase());
-        return this.smartTruncate(status);
+        return this.smartTruncate(status, maxLength);
     }
     getDebugState() {
         const now = Date.now();
+        const privacy = this.getPrivacyDecision();
+        const outputRoute = this.resolveDeliveryRoute();
+        const statusCount = Math.max(1, Number(Settings_1.Settings.statusOutput.statusSongCount) || 1);
+        const richCount = Math.max(1, Number(Settings_1.Settings.statusOutput.richPresenceSongCount) || 1);
+        const cyclePosition = this.outputSongIndex % (statusCount + richCount);
+        const startsWithRich = Settings_1.Settings.statusOutput.alternateStartsWith === "richPresence";
+        const outputBlockSize = outputRoute === "richPresence" ? richCount : statusCount;
+        const outputBlockPosition = startsWithRich
+            ? (outputRoute === "richPresence" ? cyclePosition + 1 : cyclePosition - richCount + 1)
+            : (outputRoute === "status" ? cyclePosition + 1 : cyclePosition - statusCount + 1);
         return {
             minSendInterval: Settings_1.Settings.timings.rateLimit.minSendInterval,
             autoBackoff: Settings_1.Settings.timings.rateLimit.autoBackoff,
             mergeLines: Settings_1.Settings.timings.rateLimit.mergeLines,
             mergeLineCount: Settings_1.Settings.timings.rateLimit.mergeLineCount,
+            restTransportActive: this.restTransportActive,
             effectiveOffset: this.getEffectiveOffset(),
             songOffset: this.getSongOffset(),
+            paused: Settings_1.Settings.pauseStatus.enabled,
+            privacy: privacy.active,
+            privacyReason: privacy.reason || "None",
             nextSendInMs: Math.max(0, (this.lastSentAt + Settings_1.Settings.timings.rateLimit.minSendInterval) - now),
             retryInMs: Math.max(0, this.retryUntil - now),
             recentRateLimits: this.recentRateLimits.length,
             successCount: this.successCount,
             failCount: this.failCount,
-            lastStatusText: this.lastStatusText || "None"
+            outputSongIndex: this.outputSongIndex,
+            outputMode: this.getOutputMode(),
+            outputRoute,
+            outputBlockPosition: Math.max(1, outputBlockPosition),
+            outputBlockSize,
+            outputSongListenSeconds: Math.floor(this.outputSongElapsedMs / 1000),
+            outputSongQualified: this.outputSongQualified,
+            lastStatusText: this.lastStatusText || "None",
+            lastStatusEmoji: this.lastStatusEmoji || "None"
         };
     }
 }

@@ -10,12 +10,16 @@ export class Autooffset {
     }
 
     public addValue(value: number): void {
+        if (this.limit <= 0 || !Number.isFinite(value)) return
+
         this.keys.pop()
 
         this.keys.unshift(value)
     }
 
     public getAverageValue(): number {
+        if (!this.keys.length) return 0
+
         let value = 0
 
         for (const key of this.keys) {
@@ -26,12 +30,10 @@ export class Autooffset {
     }
 
     public setLimit(limit: number): void {
-        this.limit = limit
+        this.limit = Math.max(0, Math.round(Number(limit) || 0))
 
-        this.keys.splice(limit)
+        this.keys.splice(this.limit)
 
-        for (let i = limit; i > this.keys.length; i--) {
-            this.keys.push(0)
-        }
+        while (this.keys.length < this.limit) this.keys.push(0)
     }
 }
