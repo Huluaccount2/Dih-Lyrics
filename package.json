@@ -1,6 +1,6 @@
 {
   "name": "dihlyrics-windows",
-  "version": "67.8.0",
+  "version": "67.9.0",
   "private": true,
   "dependencies": {
     "@stef-0012/synclyrics": "^2.5.10",

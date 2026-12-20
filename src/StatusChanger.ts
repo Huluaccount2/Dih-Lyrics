@@ -3,6 +3,7 @@ import { Settings } from "./Settings"
 import { LyricsLine } from "./Sources/BaseSource"
 import { Autooffset } from "./Autooffset"
 import { Debug } from "./Debug"
+import { discordRejected, rejectDiscord } from "./DiscordAuth"
 import { EmojiCache } from "./EmojiCache"
 import { applyFontStyle, isFontStyle, isMergeSafeFontStyle } from "./TextStyle"
 import { GatewayStatusClient } from "./GatewayStatusClient"
@@ -166,7 +167,7 @@ export class StatusChanger {
     private statusRequestPending = false
 
     public async changeStatusRequest(text: string, token: string, emoji: string): Promise<boolean> {
-        if (!text || !token || this.statusRequestPending) return false
+        if (!text || !token || this.statusRequestPending || discordRejected(token)) return false
 
         const now = Date.now()
 
@@ -227,6 +228,7 @@ export class StatusChanger {
             }
 
             if (!response.ok) {
+                if (response.status === 401) rejectDiscord(token)
                 this.failCount++
 
                 if (response.status === 429) {
@@ -263,7 +265,7 @@ export class StatusChanger {
     }
 
     public async clearStatusRequest(token: string): Promise<void> {
-        if (!token) return
+        if (!token || discordRejected(token)) return
 
         this.lastStatusText = ""
         this.lastStatusEmoji = ""
@@ -307,6 +309,7 @@ export class StatusChanger {
             const body = await response.text().catch(() => "")
 
             if (!response.ok) {
+                if (response.status === 401) rejectDiscord(token)
                 this.failCount++
 
                 if (response.status === 429) {
@@ -1314,6 +1317,7 @@ export class StatusChanger {
     }
 
     public canSend(): boolean {
+        if (discordRejected(Settings.credentials.token)) return false
         if (this.statusRequestPending) return false
         const now = Date.now()
         const rateLimitSettings = Settings.timings.rateLimit

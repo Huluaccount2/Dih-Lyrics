@@ -1,5 +1,6 @@
 import WebSocket from "ws"
 import { Debug } from "./Debug"
+import { discordRejected, rejectDiscord } from "./DiscordAuth"
 import { Settings } from "./Settings"
 
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json"
@@ -26,6 +27,9 @@ interface PendingPresence {
 export class GatewayStatusClient {
     private ws: WebSocket | null = null
     private heartbeatTimer: NodeJS.Timeout | null = null
+    private reconnectTimer: NodeJS.Timeout | null = null
+    private identifyTimer: NodeJS.Timeout | null = null
+    private openingToken = ""
     private heartbeatAckReceived = true
     private seq: number | null = null
     private sessionId: string | null = null
@@ -46,6 +50,7 @@ export class GatewayStatusClient {
     public reconnecting = false
 
     public connect(): void {
+        if (this.ws || this.reconnectTimer || discordRejected(Settings.credentials.token)) return
         if (this.ws || this.connected || this.reconnecting) return
         if (!Settings.credentials.token) {
             Debug.write("[GatewayStatus] No Discord token configured - gateway disabled")
@@ -57,6 +62,9 @@ export class GatewayStatusClient {
     }
 
     public disconnect(): void {
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+        this.reconnectTimer = null
+        this.stopStatusFlash(false)
         this.closedByUs = true
         this.connected = false
         this.reconnecting = false
@@ -215,11 +223,17 @@ export class GatewayStatusClient {
         Debug.write(`[GatewayStatus] Connecting to ${url}`)
         this.reconnecting = true
 
-        this.ws = new WebSocket(url)
+        this.openingToken = Settings.credentials.token
+        const socket = this.ws = new WebSocket(url)
 
         this.ws.on("open", () => Debug.write("[GatewayStatus] Socket open"))
-        this.ws.on("message", (data) => this.handleMessage(data.toString()))
-        this.ws.on("close", (code, reason) => this.handleClose(code, reason.toString()))
+        socket.on("message", data => { if (socket === this.ws) this.handleMessage(data.toString()) })
+        socket.on("close", (code, reason) => {
+            if (socket !== this.ws) return
+            this.ws = null
+            if (code === 4004) rejectDiscord(this.openingToken)
+            this.handleClose(code, reason.toString())
+        })
         this.ws.on("error", (err) => Debug.write("[GatewayStatus] Socket error: " + err))
     }
 
@@ -251,7 +265,8 @@ export class GatewayStatusClient {
             case 9:
                 this.sessionId = null
                 this.seq = null
-                setTimeout(() => this.identifyOrResume(), 1500)
+                if (this.identifyTimer) clearTimeout(this.identifyTimer)
+                this.identifyTimer = setTimeout(() => this.identifyOrResume(), 1500)
                 break
             case 0:
                 this.handleDispatch(payload.t || "", payload.d)
@@ -418,9 +433,9 @@ export class GatewayStatusClient {
 
         const firstDelay = Math.floor(Math.random() * intervalMs)
 
-        setTimeout(() => {
-            this.sendHeartbeat()
+        this.heartbeatTimer = setTimeout(() => {
             this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), intervalMs)
+            this.sendHeartbeat()
         }, firstDelay)
     }
 
@@ -437,6 +452,8 @@ export class GatewayStatusClient {
     }
 
     private clearHeartbeat(): void {
+        if (this.identifyTimer) clearTimeout(this.identifyTimer)
+        this.identifyTimer = null
         if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
         this.heartbeatTimer = null
     }
@@ -452,7 +469,7 @@ export class GatewayStatusClient {
         this.connected = false
         this.ws = null
 
-        if (this.closedByUs || !Settings.gateway.enabled) {
+        if (this.closedByUs || code === 4004 || discordRejected(Settings.credentials.token) || !Settings.gateway.enabled) {
             this.reconnecting = false
             return
         }
@@ -463,7 +480,9 @@ export class GatewayStatusClient {
 
         const delay = Math.min(30000, 1000 * Math.pow(1.5, Math.min(this.reconnectAttempt, 8)))
 
-        setTimeout(() => {
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null
+            if (this.closedByUs || this.ws || discordRejected(Settings.credentials.token)) return
             if (!Settings.gateway.enabled || this.closedByUs) {
                 this.reconnecting = false
                 return

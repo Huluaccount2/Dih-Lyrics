@@ -1,5 +1,6 @@
 import WebSocket from "ws"
 import { Debug } from "./Debug"
+import { discordRejected, rejectDiscord } from "./DiscordAuth"
 
 // A plain, standard Discord gateway connection used ONLY to read your own presence (so we
 // can see the "Listening to Spotify" activity Discord already shows on your profile). This
@@ -33,6 +34,9 @@ export class GatewayPresenceClient {
     private token: string
     private ws: WebSocket | null = null
     private heartbeatTimer: NodeJS.Timeout | null = null
+    private reconnectTimer: NodeJS.Timeout | null = null
+    private identifyTimer: NodeJS.Timeout | null = null
+    private openingToken = ""
     private heartbeatAckReceived = true
     private seq: number | null = null
     private sessionId: string | null = null
@@ -50,11 +54,14 @@ export class GatewayPresenceClient {
     }
 
     public connect(): void {
+        if (this.ws || this.reconnectTimer || discordRejected(this.token)) return
         this.closedByUs = false
         this.open(GATEWAY_URL)
     }
 
     public disconnect(): void {
+        if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
+        this.reconnectTimer = null
         this.closedByUs = true
         this.clearHeartbeat()
         this.ws?.close()
@@ -64,11 +71,17 @@ export class GatewayPresenceClient {
     private open(url: string): void {
         Debug.write(`[GatewayPresence] Connecting to ${url}`)
 
-        this.ws = new WebSocket(url)
+        this.openingToken = this.token
+        const socket = this.ws = new WebSocket(url)
 
         this.ws.on("open", () => Debug.write("[GatewayPresence] Socket open"))
-        this.ws.on("message", (data) => this.handleMessage(data.toString()))
-        this.ws.on("close", (code, reason) => this.handleClose(code, reason.toString()))
+        socket.on("message", data => { if (socket === this.ws) this.handleMessage(data.toString()) })
+        socket.on("close", (code, reason) => {
+            if (socket !== this.ws) return
+            this.ws = null
+            if (code === 4004) rejectDiscord(this.openingToken)
+            this.handleClose(code, reason.toString())
+        })
         this.ws.on("error", (err) => Debug.write("[GatewayPresence] Socket error: " + err))
     }
 
@@ -102,7 +115,8 @@ export class GatewayPresenceClient {
                 Debug.write("[GatewayPresence] Invalid session, re-identifying fresh")
                 this.sessionId = null
                 this.seq = null
-                setTimeout(() => this.identifyOrResume(), 1500)
+                if (this.identifyTimer) clearTimeout(this.identifyTimer)
+                this.identifyTimer = setTimeout(() => this.identifyOrResume(), 1500)
                 break
             case 0: // Dispatch
                 this.handleDispatch(payload.t || "", payload.d)
@@ -236,9 +250,9 @@ export class GatewayPresenceClient {
         // random fraction of the interval - this is protocol-mandated, not traffic shaping.
         const firstDelay = Math.floor(Math.random() * intervalMs)
 
-        setTimeout(() => {
-            this.sendHeartbeat()
+        this.heartbeatTimer = setTimeout(() => {
             this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), intervalMs)
+            this.sendHeartbeat()
         }, firstDelay)
     }
 
@@ -255,6 +269,8 @@ export class GatewayPresenceClient {
     }
 
     private clearHeartbeat(): void {
+        if (this.identifyTimer) clearTimeout(this.identifyTimer)
+        this.identifyTimer = null
         if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
         this.heartbeatTimer = null
     }
@@ -267,7 +283,7 @@ export class GatewayPresenceClient {
         this.clearHeartbeat()
         this.onConnectedChange?.(false)
 
-        if (this.closedByUs) return
+        if (this.closedByUs || code === 4004 || discordRejected(this.token)) return
 
         Debug.write(`[GatewayPresence] Connection closed (${code}: ${reason || "no reason"}), reconnecting`)
 
@@ -277,10 +293,15 @@ export class GatewayPresenceClient {
         // just basic good-citizen retry behaviour.
         const delay = Math.min(30000, 1000 * Math.pow(1.5, Math.min(this.reconnectAttempt, 8)))
 
-        setTimeout(() => {
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null
+            if (this.closedByUs || this.ws || discordRejected(this.token)) return
             const url = code === 4000 || !this.sessionId ? GATEWAY_URL : (this.resumeGatewayUrl || GATEWAY_URL)
 
-            this.open(`${url}?v=${GATEWAY_VERSION}&encoding=json`)
+            const endpoint = new URL(url)
+            endpoint.searchParams.set("v", String(GATEWAY_VERSION))
+            endpoint.searchParams.set("encoding", "json")
+            this.open(endpoint.href)
         }, delay)
     }
 }

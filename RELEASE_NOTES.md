@@ -1,3 +1,10 @@
+## 67.9 Discord stability
+- Stop automatic retries after Discord rejects authentication (4004 or HTTP 401), even when Spotify switches to Discord Presence.
+- Cancel leftover heartbeat and reconnect timers when a connection closes or the playback source changes.
+- Fix duplicate gateway URL parameters on reconnect.
+
+If Discord rejected your connection, check your Discord settings and restart Dihlyrics. This update does not renew expired credentials.
+
 ## Rich Presence
 - Renamed the displayed activity to **dihlyrics**.
 - Click the activity text or cover art to open the current Spotify song, episode, YouTube video, or YouTube Music song.

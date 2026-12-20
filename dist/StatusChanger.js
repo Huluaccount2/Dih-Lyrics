@@ -13,6 +13,7 @@ exports.StatusChanger = void 0;
 const Settings_1 = require("./Settings");
 const Autooffset_1 = require("./Autooffset");
 const Debug_1 = require("./Debug");
+const DiscordAuth_1 = require("./DiscordAuth");
 const EmojiCache_1 = require("./EmojiCache");
 const TextStyle_1 = require("./TextStyle");
 const RICH_PRESENCE_SMALL_CAPS = {
@@ -68,7 +69,7 @@ class StatusChanger {
     }
     changeStatusRequest(text, token, emoji) {
         return __awaiter(this, void 0, void 0, function* () {
-            if (!text || !token || this.statusRequestPending)
+            if (!text || !token || this.statusRequestPending || (0, DiscordAuth_1.discordRejected)(token))
                 return false;
             const now = Date.now();
             try {
@@ -121,6 +122,8 @@ class StatusChanger {
                     body = "";
                 }
                 if (!response.ok) {
+                    if (response.status === 401)
+                        (0, DiscordAuth_1.rejectDiscord)(token);
                     this.failCount++;
                     if (response.status === 429) {
                         this.registerRateLimit(body);
@@ -155,7 +158,7 @@ class StatusChanger {
     }
     clearStatusRequest(token) {
         return __awaiter(this, void 0, void 0, function* () {
-            if (!token)
+            if (!token || (0, DiscordAuth_1.discordRejected)(token))
                 return;
             this.lastStatusText = "";
             this.lastStatusEmoji = "";
@@ -193,6 +196,8 @@ class StatusChanger {
                 });
                 const body = yield response.text().catch(() => "");
                 if (!response.ok) {
+                    if (response.status === 401)
+                        (0, DiscordAuth_1.rejectDiscord)(token);
                     this.failCount++;
                     if (response.status === 429) {
                         this.registerRateLimit(body);
@@ -1078,6 +1083,8 @@ class StatusChanger {
         return payloadLines;
     }
     canSend() {
+        if ((0, DiscordAuth_1.discordRejected)(Settings_1.Settings.credentials.token))
+            return false;
         if (this.statusRequestPending)
             return false;
         const now = Date.now();

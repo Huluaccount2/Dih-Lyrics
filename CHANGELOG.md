@@ -1,3 +1,9 @@
+# 67.9
+
+- Stop Discord retries after authentication rejection, including Spotify fallback.
+- Cancel stale heartbeat, identification and reconnect timers when switching sources.
+- Fix duplicate gateway URL parameters on reconnect.
+
 # 67.8
 
 ## Rich Presence

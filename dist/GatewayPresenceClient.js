@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.GatewayPresenceClient = void 0;
 const ws_1 = __importDefault(require("ws"));
 const Debug_1 = require("./Debug");
+const DiscordAuth_1 = require("./DiscordAuth");
 // A plain, standard Discord gateway connection used ONLY to read your own presence (so we
 // can see the "Listening to Spotify" activity Discord already shows on your profile). This
 // deliberately does NOT do any of the things the rejected gateway-bypass approach did:
@@ -24,6 +25,9 @@ class GatewayPresenceClient {
     constructor(token) {
         this.ws = null;
         this.heartbeatTimer = null;
+        this.reconnectTimer = null;
+        this.identifyTimer = null;
+        this.openingToken = "";
         this.heartbeatAckReceived = true;
         this.seq = null;
         this.sessionId = null;
@@ -37,11 +41,16 @@ class GatewayPresenceClient {
         this.token = token;
     }
     connect() {
+        if (this.ws || this.reconnectTimer || (0, DiscordAuth_1.discordRejected)(this.token))
+            return;
         this.closedByUs = false;
         this.open(GATEWAY_URL);
     }
     disconnect() {
         var _a;
+        if (this.reconnectTimer)
+            clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
         this.closedByUs = true;
         this.clearHeartbeat();
         (_a = this.ws) === null || _a === void 0 ? void 0 : _a.close();
@@ -49,10 +58,19 @@ class GatewayPresenceClient {
     }
     open(url) {
         Debug_1.Debug.write(`[GatewayPresence] Connecting to ${url}`);
-        this.ws = new ws_1.default(url);
+        this.openingToken = this.token;
+        const socket = this.ws = new ws_1.default(url);
         this.ws.on("open", () => Debug_1.Debug.write("[GatewayPresence] Socket open"));
-        this.ws.on("message", (data) => this.handleMessage(data.toString()));
-        this.ws.on("close", (code, reason) => this.handleClose(code, reason.toString()));
+        socket.on("message", data => { if (socket === this.ws)
+            this.handleMessage(data.toString()); });
+        socket.on("close", (code, reason) => {
+            if (socket !== this.ws)
+                return;
+            this.ws = null;
+            if (code === 4004)
+                (0, DiscordAuth_1.rejectDiscord)(this.openingToken);
+            this.handleClose(code, reason.toString());
+        });
         this.ws.on("error", (err) => Debug_1.Debug.write("[GatewayPresence] Socket error: " + err));
     }
     handleMessage(raw) {
@@ -85,7 +103,9 @@ class GatewayPresenceClient {
                 Debug_1.Debug.write("[GatewayPresence] Invalid session, re-identifying fresh");
                 this.sessionId = null;
                 this.seq = null;
-                setTimeout(() => this.identifyOrResume(), 1500);
+                if (this.identifyTimer)
+                    clearTimeout(this.identifyTimer);
+                this.identifyTimer = setTimeout(() => this.identifyOrResume(), 1500);
                 break;
             case 0: // Dispatch
                 this.handleDispatch(payload.t || "", payload.d);
@@ -200,9 +220,9 @@ class GatewayPresenceClient {
         // Discord's own gateway spec calls for jittering only the first heartbeat by a
         // random fraction of the interval - this is protocol-mandated, not traffic shaping.
         const firstDelay = Math.floor(Math.random() * intervalMs);
-        setTimeout(() => {
-            this.sendHeartbeat();
+        this.heartbeatTimer = setTimeout(() => {
             this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), intervalMs);
+            this.sendHeartbeat();
         }, firstDelay);
     }
     sendHeartbeat() {
@@ -216,6 +236,9 @@ class GatewayPresenceClient {
         this.send({ op: 1, d: this.seq });
     }
     clearHeartbeat() {
+        if (this.identifyTimer)
+            clearTimeout(this.identifyTimer);
+        this.identifyTimer = null;
         if (this.heartbeatTimer)
             clearInterval(this.heartbeatTimer);
         this.heartbeatTimer = null;
@@ -229,16 +252,22 @@ class GatewayPresenceClient {
         var _a;
         this.clearHeartbeat();
         (_a = this.onConnectedChange) === null || _a === void 0 ? void 0 : _a.call(this, false);
-        if (this.closedByUs)
+        if (this.closedByUs || code === 4004 || (0, DiscordAuth_1.discordRejected)(this.token))
             return;
         Debug_1.Debug.write(`[GatewayPresence] Connection closed (${code}: ${reason || "no reason"}), reconnecting`);
         this.reconnectAttempt++;
         // Simple capped backoff so a persistent failure doesn't hammer Discord - not evasion,
         // just basic good-citizen retry behaviour.
         const delay = Math.min(30000, 1000 * Math.pow(1.5, Math.min(this.reconnectAttempt, 8)));
-        setTimeout(() => {
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (this.closedByUs || this.ws || (0, DiscordAuth_1.discordRejected)(this.token))
+                return;
             const url = code === 4000 || !this.sessionId ? GATEWAY_URL : (this.resumeGatewayUrl || GATEWAY_URL);
-            this.open(`${url}?v=${GATEWAY_VERSION}&encoding=json`);
+            const endpoint = new URL(url);
+            endpoint.searchParams.set("v", String(GATEWAY_VERSION));
+            endpoint.searchParams.set("encoding", "json");
+            this.open(endpoint.href);
         }, delay);
     }
 }

@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.GatewayStatusClient = void 0;
 const ws_1 = __importDefault(require("ws"));
 const Debug_1 = require("./Debug");
+const DiscordAuth_1 = require("./DiscordAuth");
 const Settings_1 = require("./Settings");
 const GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json";
 const VALID_PRESENCE_STATUSES = new Set(["online", "idle", "dnd", "invisible"]);
@@ -13,6 +14,9 @@ class GatewayStatusClient {
     constructor() {
         this.ws = null;
         this.heartbeatTimer = null;
+        this.reconnectTimer = null;
+        this.identifyTimer = null;
+        this.openingToken = "";
         this.heartbeatAckReceived = true;
         this.seq = null;
         this.sessionId = null;
@@ -32,6 +36,8 @@ class GatewayStatusClient {
         this.reconnecting = false;
     }
     connect() {
+        if (this.ws || this.reconnectTimer || (0, DiscordAuth_1.discordRejected)(Settings_1.Settings.credentials.token))
+            return;
         if (this.ws || this.connected || this.reconnecting)
             return;
         if (!Settings_1.Settings.credentials.token) {
@@ -43,6 +49,10 @@ class GatewayStatusClient {
     }
     disconnect() {
         var _a;
+        if (this.reconnectTimer)
+            clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+        this.stopStatusFlash(false);
         this.closedByUs = true;
         this.connected = false;
         this.reconnecting = false;
@@ -183,10 +193,19 @@ class GatewayStatusClient {
     open(url) {
         Debug_1.Debug.write(`[GatewayStatus] Connecting to ${url}`);
         this.reconnecting = true;
-        this.ws = new ws_1.default(url);
+        this.openingToken = Settings_1.Settings.credentials.token;
+        const socket = this.ws = new ws_1.default(url);
         this.ws.on("open", () => Debug_1.Debug.write("[GatewayStatus] Socket open"));
-        this.ws.on("message", (data) => this.handleMessage(data.toString()));
-        this.ws.on("close", (code, reason) => this.handleClose(code, reason.toString()));
+        socket.on("message", data => { if (socket === this.ws)
+            this.handleMessage(data.toString()); });
+        socket.on("close", (code, reason) => {
+            if (socket !== this.ws)
+                return;
+            this.ws = null;
+            if (code === 4004)
+                (0, DiscordAuth_1.rejectDiscord)(this.openingToken);
+            this.handleClose(code, reason.toString());
+        });
         this.ws.on("error", (err) => Debug_1.Debug.write("[GatewayStatus] Socket error: " + err));
     }
     handleMessage(raw) {
@@ -217,7 +236,9 @@ class GatewayStatusClient {
             case 9:
                 this.sessionId = null;
                 this.seq = null;
-                setTimeout(() => this.identifyOrResume(), 1500);
+                if (this.identifyTimer)
+                    clearTimeout(this.identifyTimer);
+                this.identifyTimer = setTimeout(() => this.identifyOrResume(), 1500);
                 break;
             case 0:
                 this.handleDispatch(payload.t || "", payload.d);
@@ -360,9 +381,9 @@ class GatewayStatusClient {
         this.clearHeartbeat();
         this.heartbeatAckReceived = true;
         const firstDelay = Math.floor(Math.random() * intervalMs);
-        setTimeout(() => {
-            this.sendHeartbeat();
+        this.heartbeatTimer = setTimeout(() => {
             this.heartbeatTimer = setInterval(() => this.sendHeartbeat(), intervalMs);
+            this.sendHeartbeat();
         }, firstDelay);
     }
     sendHeartbeat() {
@@ -376,6 +397,9 @@ class GatewayStatusClient {
         this.send({ op: 1, d: this.seq });
     }
     clearHeartbeat() {
+        if (this.identifyTimer)
+            clearTimeout(this.identifyTimer);
+        this.identifyTimer = null;
         if (this.heartbeatTimer)
             clearInterval(this.heartbeatTimer);
         this.heartbeatTimer = null;
@@ -391,7 +415,7 @@ class GatewayStatusClient {
         this.clearPendingTimer();
         this.connected = false;
         this.ws = null;
-        if (this.closedByUs || !Settings_1.Settings.gateway.enabled) {
+        if (this.closedByUs || code === 4004 || (0, DiscordAuth_1.discordRejected)(Settings_1.Settings.credentials.token) || !Settings_1.Settings.gateway.enabled) {
             this.reconnecting = false;
             return;
         }
@@ -399,7 +423,10 @@ class GatewayStatusClient {
         this.reconnecting = true;
         this.reconnectAttempt++;
         const delay = Math.min(30000, 1000 * Math.pow(1.5, Math.min(this.reconnectAttempt, 8)));
-        setTimeout(() => {
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            if (this.closedByUs || this.ws || (0, DiscordAuth_1.discordRejected)(Settings_1.Settings.credentials.token))
+                return;
             if (!Settings_1.Settings.gateway.enabled || this.closedByUs) {
                 this.reconnecting = false;
                 return;

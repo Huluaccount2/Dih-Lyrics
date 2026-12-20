@@ -21,7 +21,7 @@ const RuntimePolicy_1 = require("./RuntimePolicy");
 const RELEASE_API_URL = "https://api.github.com/repos/Huluaccount2/Dih-Lyrics/releases/latest";
 const RELEASE_MARKER_FILE = ".dihlyrics-release";
 const BUILD_MARKER_FILE = ".dihlyrics-build";
-const CURRENT_BUILD_ID = "67.8-release-1";
+const CURRENT_BUILD_ID = "67.9-release-1";
 const REQUIRED_BUILD_FILES = [
     "static/settings-v2.html",
     "static/settings-v3.html",
